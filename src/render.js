@@ -177,7 +177,7 @@ export class Renderer {
     this.hubMats = [new THREE.MeshLambertMaterial({ map: hs }), new THREE.MeshLambertMaterial({ map: ht })];
     this.hubH = -1;
 
-    // tile grid on the current layer, and a frosted floor that fades the layers below when building higher up
+    // tile grid on the current layer, and frosted floors that fade the layers below when building higher up
     const gt = new THREE.CanvasTexture(ART.gridTex());
     gt.colorSpace = THREE.SRGBColorSpace;
     gt.wrapS = gt.wrapT = THREE.RepeatWrapping;
@@ -187,9 +187,17 @@ export class Renderer {
     this.gridMat = new THREE.MeshBasicMaterial({ map: gt, transparent: true, opacity: 0.14, depthWrite: false, fog: true });
     this.grid = new THREE.Mesh(plane, this.gridMat);
     this.grid.renderOrder = 2;
-    this.frost = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0xf7f9fc, transparent: true, opacity: 0.62, depthWrite: false, fog: true }));
-    this.frost.renderOrder = 1;
-    scene.add(this.grid, this.frost);
+    scene.add(this.grid);
+    // one frosted floor on top of every layer above the ground. The one under the current layer is the
+    // strongest; each one further down adds a thin haze, so deeper layers fade a little more each step.
+    this.frosts = [];
+    for (let z = 1; z < LAYERS; z++) {
+      const f = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0xf7f9fc, transparent: true, opacity: 0.62, depthWrite: false, fog: true }));
+      f.renderOrder = 1;
+      f.visible = false;
+      this.frosts.push(f);
+      scene.add(f);
+    }
 
     // items (billboards from the icon atlas)
     const atlas = ART.itemAtlas();
@@ -668,8 +676,13 @@ export class Renderer {
     const up = this.layer > 0;
     this.gridMat.opacity = up ? 0.3 : showGrid ? 0.2 : 0.11;
     this.grid.position.set(Math.round(this.cam.x) + 0.5, this.layer + 0.004, Math.round(this.cam.z) + 0.5);
-    this.frost.visible = up;
-    this.frost.position.set(this.grid.position.x, this.layer + 0.002, this.grid.position.z);
+    for (let i = 0; i < this.frosts.length; i++) {
+      const f = this.frosts[i], z = i + 1;
+      f.visible = z <= this.layer;
+      if (!f.visible) continue;
+      f.material.opacity = z === this.layer ? 0.62 : 0.3;
+      f.position.set(this.grid.position.x, z + 0.002, this.grid.position.z);
+    }
     this.r.render(this.scene, this.camera);
   }
 }

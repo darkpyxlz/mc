@@ -1,10 +1,10 @@
-// World state: grid with 3 layers, resources, buildings, hub storage. Pure logic, no DOM.
+// World state: grid with 5 layers, resources, buildings, hub storage. Pure logic, no DOM.
 import { BT, RESOURCES, RES, buildCost, tierRange, V, NT, starterKit, RECIPES } from './data.js';
 
-export const LAYERS = 3;
+export const LAYERS = 5;
 export const DIRS = [[1, 0], [0, 1], [-1, 0], [0, -1]]; // E S W N  (grid y grows "south")
 export const D6 = [[1, 0, 0], [0, 1, 0], [-1, 0, 0], [0, -1, 0], [0, 0, 1], [0, 0, -1]];
-export const key = (x, y, z) => ((x + 32768) * 65536 + (y + 32768)) * 4 + z;
+export const key = (x, y, z) => ((x + 32768) * 65536 + (y + 32768)) * 8 + z; // room for up to 8 layers
 export const opp = d => (d + 2) % 4;
 
 function hash(a, b, c) {

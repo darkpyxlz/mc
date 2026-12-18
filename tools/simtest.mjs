@@ -137,5 +137,40 @@ function findRes(w, id, near = [0, 0]) {
   const { world: w2 } = World.deserialize(s);
   ok(w2.get(5, 5, 1) && w2.get(5, 5, 1).items[0].it === 'coal' && w2.count('hull_ulv') === w.count('hull_ulv'), 'save/load keeps buildings, belt items and storage');
 }
+
+// 7) five layers: lift items from the ground to the top layer, run power straight up through every layer
+{
+  const w = new World(9, false);
+  const top = LAYERS - 1;
+  ok(LAYERS === 5, `the world has 5 layers (got ${LAYERS})`);
+  // a staircase of lifts: each one takes items up a layer and one tile west
+  w.place('belt', 0, 20, 0, 0, 2, { free: true });
+  for (let z = 0; z < top; z++) ok(!!w.place('lift_up', 0, 19 - z, 0, z, 2, { free: true }), `lift up from layer ${z + 1} to layer ${z + 2}`);
+  line(w, 19 - top, 0, 2, 0, top, 2);                          // top-layer belts heading west into the hub
+  const src = w.get(20, 0, 0);
+  let given = 0;
+  for (let t = 0; t < 40 * TPS; t++) {
+    if (given < 10 && src.items.length === 0) { src.items.push({ it: 'copper_ingot', p: 0 }); given++; }
+    step(w);
+  }
+  ok(w.count('copper_ingot') === 10, `10 items climbed four lifts and reached the hub on layer 5 (got ${w.count('copper_ingot')})`);
+  ok(w.get(0, 0, top) && w.get(0, 0, top).kind === 'hub', 'the hub reaches the top layer');
+  ok(!w.canPlace('lift_up', 0, 40, 40, top, 0).ok, 'no lift up from the top layer');
+  ok(!w.canPlace('lift_down', 0, 40, 40, 0, 0).ok, 'no lift down from the ground');
+  // a cable column carries power from a boiler on the ground to a furnace on the top layer
+  const P = new World(10, false);
+  P.place('coal_boiler', 0, 80, 80, 0, 0, { free: true });
+  for (let z = 1; z < top; z++) P.place('cable', 0, 80, 80, z, 0, { free: true });
+  P.place('furnace', 0, 80, 80, top, 0, { free: true });
+  P.get(80, 80, 0).buf.coal = 8;
+  P.get(80, 80, top).buf.iron_ore = 2;
+  run(P, 20);
+  ok(P.nets.length === 1 && P.nets[0].gens.length === 1 && P.nets[0].sinks.length === 1, 'a vertical cable links a boiler on layer 1 with a furnace on layer 5');
+  ok(P.get(80, 80, top).energy > 0 || P.get(80, 80, top).out.length > 0 || P.get(80, 80, top).prog > 0, 'the top-layer furnace gets power');
+  // the wider grid key keeps every layer apart and survives a save/load round trip
+  P.place('belt', 0, -300, 250, top, 1, { free: true });
+  const { world: P2 } = World.deserialize(P.serialize());
+  ok(P2.get(-300, 250, top) && P2.get(-300, 250, top).type === 'belt' && !P2.get(-300, 250, 0) && P2.get(80, 80, top).type === 'furnace', 'save/load keeps buildings on layer 5');
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall sim tests passed');
 process.exit(fails ? 1 : 0);

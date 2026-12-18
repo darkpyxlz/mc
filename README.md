@@ -6,7 +6,7 @@ Play: https://darkpyxlz.github.io/mc/
 
 ## What's in it
 
-- **Three layers, like shapez 2.** The ground layer holds the ore deposits, so drills go there. Press Tab to go up and build on the two layers above it. Lifts carry items up and down, and cables connect power straight up and down between layers. When you build higher up, the layers below show through a frosted floor.
+- **Five layers, like shapez 2.** The ground layer holds the ore deposits, so drills go there. Press Tab to go up (Shift+Tab to go down) and build on the four layers above it. Lifts carry items up and down one layer at a time, and cables connect power straight up and down between layers. When you build higher up, the layers below show through frosted floors, and fade more the deeper they are.
 - **The Hub is storage.** Everything that reaches the Hub is stored there. Every building you place is paid for from that storage, and picking a building up refunds it.
 - **Power.**
   - Generators make EU, cables carry it and machines use it.
