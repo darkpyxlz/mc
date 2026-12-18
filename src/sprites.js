@@ -3,6 +3,7 @@
 //  K black k dark-grey W white w light-grey g grey S steel s dark-steel Y gold y dark-gold C copper c dark-copper
 //  G pcb-green q light-green R red r dark-red U blue v dark-blue T tier t tier-dark u tier-light
 //  A glass a glass-dark F fluid f fluid-dark l fluid-light E glow N brown n dark-brown
+// (liquids, gases and plasma are drawn from shapes in art.js)
 
 export const SPRITES = {
   ingot: [
@@ -50,16 +51,6 @@ export const SPRITES = {
     '....OBLLBOO.....', '...OBLHLBBLO....', '..OBBLLBBDBO....', '..OBDBBBBBBDO...',
     '..OBBBBBDBBBO...', '...OBBDBBBBDO...', '...ODBBBBDDO....', '....OODDDOO.....',
     '......OOO.......', '................', '................', '................'],
-  cell: [
-    '................', '......OOOO......', '.....OSSSsO.....', '.....OOOOOO.....',
-    '....OAAAAAaO....', '...OAWAAAAAaO...', '...OAlFFFFFaO...', '...OAFFFFFFaO...',
-    '...OAFlFFFfaO...', '...OAFFFFFfaO...', '...OAFFFFffaO...', '...OAfFFfffaO...',
-    '...OaffffffaO...', '....OaaaaaaO....', '.....OOOOOO.....', '................'],
-  plasma: [
-    '................', '......OOOO......', '.....OSSSsO.....', '.....OOOOOO.....',
-    '....OAAAAAaO....', '...OAWAAAAAaO...', '...OAlFEFFFaO...', '...OAFFFlFEaO...',
-    '...OAEFlEFFaO...', '...OAFFFFlFaO...', '...OAFlFEFfaO...', '...OAfFFFffaO...',
-    '...OaffffffaO...', '....OaaaaaaO....', '.....OOOOOO.....', '................'],
   board: [
     '................', '................', '................', '..OOOOOOOOOOOO..',
     '..OLLLLLLLLLLO..', '..OLBYYYYBYYBO..', '..OLBYBBYBYBBO..', '..OLBYBBYYYBBO..',
@@ -189,6 +180,8 @@ export const GLYPHS = {
   singularity_engine: ['..pppp..', '.pPPPPp.', 'pPPKKPPp', 'pPKKKKPp', 'pPKKKKPp', 'pPPKKPPp', '.pPPPPp.', '..pppp..'],
   aether_dynamo: ['...pp...', '..pMMp..', '.pMWWMp.', 'pMWEEWMp', 'pMWEEWMp', '.pMWWMp.', '..pMMp..', '...pp...'],
   eternity_core: ['........', '.WW..WW.', 'W..WW..W', 'W..WW..W', '.WW..WW.', '........', 'YYYYYYYY', '........'],
+  fluid_pump: ['...BB...', '..BBBB..', '.BBBBBB.', '.BWBBBB.', '.BBBBBB.', '..BBBB..', 'SSSSSSSS', 'ssssssss'],
+  ebf: ['ssssssss', 'sOOOOOOs', 's.RYYR.s', 'sRYEEYRs', 'sRYEEYRs', 's.RYYR.s', 'sOOOOOOs', 'ssssssss'],
   export_bus: ['...G....', '...GG...', 'GGGGGG..', 'GGGGGGG.', 'GGGGGG..', '...GG...', '...G....', '........'],
   import_bus: ['....B...', '...BB...', '..BBBBBB', '.BBBBBBB', '..BBBBBB', '...BB...', '....B...', '........'],
   battery_buffer: ['...gg...', '.gggggg.', '.gGGGGg.', '.gGGGGg.', '.gYYYYg.', '.gYYYYg.', '.gYYYYg.', '.gggggg.'],

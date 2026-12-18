@@ -1,15 +1,18 @@
 // Checks that the whole tech tree ULV -> MAX is producible without deadlocks.
 import {
   ITEMS, RECIPES, BT, NT, V, TIER_IDS, HULL, CABLE_ITEM, CIRCUIT, COMPONENTS, compItem, buildCost, tierRange,
-  GENERATORS, STARTER, starterKit, USED_IN, BUILT_WITH, MADE_BY, CATEGORIES,
+  GENERATORS, STARTER, starterKit, USED_IN, BUILT_WITH, MADE_BY, CATEGORIES, COILS, isFluid,
 } from '../src/data.js';
 
 let errors = 0, warnings = 0;
 const err = m => { errors++; console.log('ERROR  ' + m); };
 const warn = m => { warnings++; console.log('warn   ' + m); };
 
-// 1. every referenced item exists
+// 1. every referenced item exists; recipe keys (used by save files) are unique
+const keys = new Set();
 for (const r of RECIPES) {
+  if (keys.has(r.key)) err(`recipe #${r.id} has the same key as another recipe: ${r.key}`);
+  keys.add(r.key);
   for (const k of [...Object.keys(r.i), ...Object.keys(r.o), ...Object.keys(r.c || {})]) if (!ITEMS[k]) err(`recipe #${r.id} (${r.m}) references unknown item ${k}`);
   if (!BT[r.m]) err(`recipe #${r.id} uses unknown machine ${r.m}`);
   if (Math.abs(r.eut) > V[r.tier]) err(`recipe #${r.id} ${r.m} eut ${r.eut} exceeds ${TIER_IDS[r.tier]} voltage`);
@@ -35,6 +38,13 @@ function machineAvailable(type, minT, s) {
   }
   return false;
 }
+// the Electric Blast Furnace also needs its casings and coils hot enough for the recipe
+function heatAvailable(heat, s) {
+  if (!heat) return true;
+  if (!has(buildCost('heat_casing', 0), s)) return false;
+  for (let c = 1; c < COILS.length; c++) if (COILS[c].heat >= heat && has(buildCost('coil', c), s)) return true;
+  return false;
+}
 for (let s = 0; s < NT; s++) {
   let changed = true;
   while (changed) {
@@ -42,7 +52,7 @@ for (let s = 0; s < NT; s++) {
     for (const r of RECIPES) {
       if (r.tier > s || r.eut < 0) continue;
       if (!has(r.i, s) || (r.c && !has(r.c, s))) continue;
-      if (!machineAvailable(r.m, r.tier, s)) continue;
+      if (!machineAvailable(r.m, r.tier, s) || !heatAvailable(r.heat, s)) continue;
       for (const k of Object.keys(r.o)) if (stage[k] > s) { stage[k] = s; changed = true; }
     }
     // generator byproducts (depleted rods)
@@ -61,12 +71,24 @@ for (let t = 1; t < NT; t++) {
 }
 for (const k of [HULL[0], CABLE_ITEM[0]]) if (stage[k] !== 0) err(`ULV part ${k} not producible at ULV`);
 for (const [type, d] of Object.entries(BT)) {
-  if (d.free || d.kind === 'hub') continue;
+  if (d.free || d.kind === 'hub' || d.kind === 'coil') continue;
   const [a] = tierRange(type);
   const cost = buildCost(type, a);
   const worst = Math.max(...Object.keys(cost).map(k => stage[k]));
   if (a === 0 ? worst > 0 : worst > a - 1) err(`${type} (${TIER_IDS[a]}) cost needs stage ${worst}`);
 }
+// coils: tier t must be buildable by stage t; every blast recipe needs a coil that is hot enough by its own tier
+for (let c = 1; c < COILS.length; c++) {
+  const worst = Math.max(...Object.keys(buildCost('coil', c)).map(k => stage[k]));
+  if (worst > c) err(`coil ${TIER_IDS[c]} cost needs stage ${worst}`);
+}
+for (const r of RECIPES) {
+  if (r.m !== 'ebf') continue;
+  if (!r.heat) err(`blast recipe #${r.id} has no heat`);
+  else if (!heatAvailable(r.heat, r.tier)) err(`blast recipe #${r.id} needs ${r.heat} K but no coil that hot is buildable by ${TIER_IDS[r.tier]}`);
+}
+// fluids only move by pipe: a solid-only machine must never get a fluid recipe
+for (const r of RECIPES) for (const k of [...Object.keys(r.i), ...Object.keys(r.o)]) if (isFluid(k) && r.i[k] % 1) err(`recipe #${r.id} has a fractional fluid amount`);
 // generator fuel
 for (const [type] of GENERATORS) {
   const t = BT[type].minTier;

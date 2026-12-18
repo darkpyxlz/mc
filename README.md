@@ -6,13 +6,20 @@ Play: https://darkpyxlz.github.io/mc/
 
 ## What's in it
 
-- **Five layers, like shapez 2.** The ground layer holds the ore deposits, so drills go there. Press Tab to go up (Shift+Tab to go down) and build on the four layers above it. Lifts carry items up and down one layer at a time, and cables connect power straight up and down between layers. When you build higher up, the layers below show through frosted floors, and fade more the deeper they are.
+- **Five layers, like shapez 2.** The ground layer holds the ore deposits, so drills go there. Press Tab to go up (Shift+Tab to go down) and build on the four layers above it. Lifts carry items up and down one layer at a time, and cables and pipes connect straight up and down between layers. When you build higher up, the layers below show through frosted floors, and fade more the deeper they are.
+- **2D view.** Press V, or the 2D view button, to look straight down at the current layer with north always up. It is the same game without perspective, for when 3D is hard to follow. Lifts show a dot on top if they go up and a cross if they go down.
+- **Fluids.** Water, oil, gases and plasma are fluids, counted in litres, and they never ride belts.
+  - Pumps sit on water or crude oil deposits and fill the pipes they touch.
+  - Joined pipes and tanks form one network that holds one fluid. A pipe that would mix two fluids can't be placed.
+  - Machines pull their fluid inputs from the pipes they touch, and push their fluid outputs into a network that already holds that fluid, or else into an empty one.
+  - Pipes that touch the Hub drain into storage, and an Export Bus set to a fluid puts it back into the pipes around it.
+- **Electric Blast Furnace.** A multiblock: the controller has a 3×3×3 structure behind it, with 18 heat-proof casings and a ring of 8 heating coils. The furnace runs at the heat of its coolest coil (1,800 K for cupronickel, up to 10,800 K), and each recipe needs a minimum heat. Click the controller to see what is missing and build it in one go. Early steel comes from the Primitive Blast Furnace, which needs no power.
 - **The Hub is storage.** Everything that reaches the Hub is stored there. Every building you place is paid for from that storage, and picking a building up refunds it.
 - **Power.**
   - Generators make EU, cables carry it and machines use it.
   - Every cable and machine has a voltage tier. Transformers step voltage up or down, and battery buffers store any surplus.
   - Feeding a cable or machine more voltage than its tier burns the cable or explodes the machine, as in GregTech. You can turn this off in Settings.
-- **Recipes up to MAX.** There are about 390 recipes across 50 machine types: macerating, smelting, alloys, wire and plates, circuits, chemistry, fusion and more, ending at MAX voltage.
+- **Recipes up to MAX.** There are about 400 recipes across 42 machines and generators: macerating, smelting, alloys, wire and plates, circuits, chemistry, fusion and more, ending at MAX voltage. The recipes are GregTech-style, not copies of the mod's.
 - **Codex.** For every item it shows what makes it, what it is used in and which buildings need it.
 - **Look.** The world, buildings and menus are clean and mostly white. Items and machine emblems are original 16×16 pixel icons drawn in a blocky, Minecraft-like style. Everything is generated in code; the game uses no image or font files. Shadows can be turned off in Settings if the game runs slowly.
 
@@ -23,6 +30,7 @@ Play: https://darkpyxlz.github.io/mc/
 | Left click or drag | Place the selected building (belts follow the drag) |
 | Left drag with nothing selected | Pan the camera |
 | Click a machine with nothing selected | Open it: pick a recipe, see its buffer and power |
+| Click a pipe or tank | See its network's fluid, choose the fluid, or empty it |
 | Right click or drag | Remove buildings |
 | Middle drag, or Alt + left drag | Rotate the camera |
 | Mouse wheel | Zoom |
@@ -30,9 +38,10 @@ Play: https://darkpyxlz.github.io/mc/
 | R / Shift+R | Rotate the building you're placing, or the one under the cursor |
 | Q | Copy the building under the cursor |
 | 1–9, 0 | Pick a hotbar slot |
-| Shift+1 to Shift+5 | Switch building category |
+| Shift+1 to Shift+7 | Switch building category |
 | `[` and `]` | Lower or raise the voltage tier |
 | Tab / Shift+Tab, PageUp / PageDown | Go up or down a layer |
+| V | Switch between the 3D view and the 2D view |
 | E | Storage |
 | C | Codex |
 | G | Guide |
@@ -65,13 +74,13 @@ npm run test
 
 - `npm run build` bundles `src/main.js` and three.js into `game.js`.
 - `npm run validate` checks that every item can be made and that each tier can be reached from the one before it.
-- `npm run test` runs the simulation tests in Node: mining, power networks, lifts, explosions, transformers and save/load.
+- `npm run test` runs the simulation tests in Node: mining, power networks, lifts, explosions, transformers, fluids, the blast furnace and save/load, including loading saves from before fluids.
 
 Source files:
 
 - `src/data.js`: items, recipes, buildings and tiers.
-- `src/world.js`: the grid, placing and removing buildings, and Hub storage.
-- `src/sim.js`: belts, lifts, machines and power networks.
+- `src/world.js`: the grid, placing and removing buildings, Hub storage, fluid networks, multiblock structures and saves.
+- `src/sim.js`: belts, lifts, pumps, machines, fluid flow and power networks.
 - `src/art.js` and `src/sprites.js`: the procedural textures and pixel icons.
 - `src/render.js`: the three.js renderer.
 - `src/ui.js` and `src/main.js`: the interface and the controls.

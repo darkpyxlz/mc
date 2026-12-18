@@ -1,7 +1,7 @@
 // Procedural art (all original). The world and buildings are drawn in a clean, mostly white style;
 // items and machine emblems are 16x16 pixel icons in a blocky voxel-game style.
 // Browser only (uses canvas). Kept free of three.js so the UI can use it too.
-import { ITEMS, BT, TIER_COLORS, TIERDEF, MATS, CABLE_ITEM } from './data.js';
+import { ITEMS, BT, TIER_COLORS, TIERDEF, MATS, CABLE_ITEM, COILS } from './data.js';
 import { SPRITES, GLYPHS, GLYPH_COLORS, CHEST, CHEST_COLORS } from './sprites.js';
 
 export const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
@@ -230,7 +230,7 @@ export function drawIcon(p, rows, colorOf, x0, y0, s, outline = OUTLINE) {
 function arrowR(p, N = FS) { // output marker on the +X edge of a top face
   for (let k = 0; k < 5; k++) for (let y = 11 + k; y <= 20 - k; y++) p.set(N - 6 + k, y, INK);
 }
-const NO_ARROW = new Set(['trash', 'battery', 'bus_in']);
+const NO_ARROW = new Set(['trash', 'battery', 'bus_in', 'pump', 'casing', 'coil']);
 const glyphOf = type => GLYPHS[type] || GLYPHS.assembler;
 
 function topFace(type, tier) {
@@ -264,6 +264,9 @@ function frontFace(type, tier) {
 }
 // 128x32 atlas: side | top | front | bottom
 export function blockAtlas(type, tier) {
+  const k = BT[type].kind;
+  if (k === 'casing') return casingAtlas();
+  if (k === 'coil') return coilAtlas(tier);
   return cached(`blk:${type}:${tier}`, () => {
     const c = canvas(FS * 4, FS), x = c.getContext('2d');
     x.drawImage(sideFace(type, tier).done(), 0, 0);
@@ -271,6 +274,68 @@ export function blockAtlas(type, tier) {
     x.drawImage(frontFace(type, tier).done(), FS * 2, 0);
     x.drawImage(face(mul(bodyColor(type, tier), 0.88)).done(), FS * 3, 0);
     return c;
+  });
+}
+
+// ------------------------------------------------------------------ blast furnace parts, tanks, pipes
+export const coilColor = t => rgb(MATS[COILS[Math.max(1, t)].mat].color);
+function casingFace() {
+  const p = new Pix(FS, FS), r = rnd(77), base = [222, 225, 230];
+  for (let y = 0; y < FS; y++) for (let x = 0; x < FS; x++) p.set(x, y, mul(base, 0.96 + r() * 0.04));
+  ring(p, [148, 154, 166], 0, 1);
+  for (let i = 1; i < FS - 1; i++) { p.set(i, 1, WHITE); p.set(1, i, WHITE); p.set(i, FS - 2, mul(base, 0.84)); p.set(FS - 2, i, mul(base, 0.84)); }
+  // a heat grille in the middle and a rivet in each corner
+  rect(p, 7, 7, 24, 24, mul(base, 0.8));
+  rect(p, 8, 8, 23, 23, [92, 96, 106]);
+  for (let y = 10; y <= 21; y += 3) rect(p, 9, y, 22, y, [236, 132, 52]);
+  for (const [x, y] of [[4, 4], [26, 4], [4, 26], [26, 26]]) { rect(p, x, y, x + 1, y + 1, mul(base, 0.62)); p.set(x, y, WHITE); }
+  return p;
+}
+function coilFace(t, top) {
+  const w = coilColor(t), p = new Pix(FS, FS), core = [58, 62, 72], lite = mix(w, WHITE, 0.38), dark = mul(w, 0.6);
+  rect(p, 0, 0, FS - 1, FS - 1, [146, 152, 164]);
+  rect(p, 1, 1, FS - 2, FS - 2, core);
+  if (top) for (let i = 3; i <= 12; i += 3) ring(p, w, i, 2);
+  else for (let y = 2; y <= FS - 3; y++) {
+    const k = (y - 2) % 4;
+    if (k < 3) rect(p, 2, y, FS - 3, y, k === 0 ? lite : k === 1 ? w : dark);
+  }
+  return p;
+}
+function atlas4(f) {
+  const c = canvas(FS * 4, FS), x = c.getContext('2d');
+  for (let i = 0; i < 4; i++) x.drawImage(f(i).done(), FS * i, 0);
+  return c;
+}
+export function casingAtlas() { return cached('casing', () => atlas4(() => casingFace())); }
+export function coilAtlas(t) { return cached('coil' + t, () => atlas4(i => coilFace(t, i === 1 || i === 3))); }
+// 96x32: side | top | bottom. A metal frame around clear glass (cut out by alphaTest); the fluid is drawn inside.
+export function tankAtlas(t) {
+  return cached('tank' + t, () => {
+    const S = 32, fr = mix(hullColor(t), WHITE, 0.45), frD = mul(fr, 0.7), glint = [214, 232, 250];
+    const side = new Pix(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (x <= 2 || x >= S - 3 || y <= 2 || y >= S - 3) side.set(x, y, x === 0 || x === S - 1 || y === 0 || y === S - 1 ? frD : fr);
+    }
+    for (let y = 8; y <= 24; y += 4) rect(side, S - 7, y, S - 4, y, frD); // level marks
+    for (const [x, y] of [[6, 5], [7, 6], [8, 7], [6, 6], [7, 7], [5, 9], [5, 10]]) side.set(x, y, glint);
+    const top = new Pix(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (x <= 3 || y <= 3 || x >= S - 4 || y >= S - 4) top.set(x, y, x === 0 || y === 0 || x === S - 1 || y === S - 1 ? frD : fr);
+    }
+    const c = canvas(S * 3, S), x = c.getContext('2d');
+    x.drawImage(side.done(), 0, 0); x.drawImage(top.done(), S, 0); x.drawImage(face(fr).done(), S * 2, 0);
+    return c;
+  });
+}
+export function pipeTex() {
+  return cached('pipe', () => {
+    const p = new Pix(16, 16), r = rnd(57);
+    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+      const f = y < 3 ? 1.04 : y > 12 ? 0.8 : 0.93 + r() * 0.04;
+      p.set(x, y, mul([240, 240, 240], x === 0 || x === 15 ? f * 0.82 : f));
+    }
+    return p.done();
   });
 }
 
@@ -335,6 +400,11 @@ export function liftAtlas(up) {
       if (x <= 2 || y <= 2 || x >= S - 3 || y >= S - 3) top.set(x, y, x === 0 || y === 0 || x === S - 1 || y === S - 1 ? frD : fr);
     }
     arrowR(top);
+    for (let y = 9; y <= 22; y++) for (let x = 9; x <= 22; x++) {
+      const d = Math.hypot(x - 15.5, y - 15.5);
+      if (d > 5.4 && d < 7.2) top.set(x, y, INK);
+      else if (up ? d < 2.4 : d <= 5.4 && (Math.abs(x - y) <= 1 || Math.abs(x + y - 31) <= 1)) top.set(x, y, INK);
+    }
     const c = canvas(S * 3, S), x = c.getContext('2d');
     x.drawImage(side.done(), 0, 0); x.drawImage(top.done(), S, 0); x.drawImage(face(fr).done(), S * 2, 0);
     return c;
@@ -417,6 +487,39 @@ function palette(it) {
     T, t: mul(T, 0.62), u: mix(T, WHITE, 0.45),
   };
 }
+// liquids are drops, gases are a cluster of bubbles, plasma is a glowing orb (drawn from shapes, not templates)
+const BUBBLES = [[6.5, 9.5, 5.1], [13.3, 2.7, 1.9]];
+const FLUID_SHAPES = {
+  drop: (x, y) => (y >= 9.5 ? Math.hypot(x - 8, y - 9.5) <= 5.3 : Math.abs(x - 8) <= 5.3 * Math.max(0, (y - 1.4) / 8.1) ** 0.8),
+  gas: (x, y) => BUBBLES.some(([cx, cy, r]) => Math.hypot(x - cx, y - cy) <= r),
+  plasma: (x, y) => Math.hypot(x - 8, y - 8) <= 5.6,
+};
+function fluidIcon(it) {
+  const kind = it.shape, inside = FLUID_SHAPES[kind], p = new Pix(16, 16), c = rgb(it.color);
+  const base = kind === 'gas' ? mix(c, WHITE, 0.22) : c;
+  const O = mul(base, 0.42), D = mul(base, 0.74), L = mix(base, WHITE, 0.36), H = mix(base, WHITE, 0.75);
+  const ins = (x, y) => x >= 0 && y >= 0 && x < 16 && y < 16 && inside(x + 0.5, y + 0.5);
+  for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
+    if (ins(x, y)) {
+      let col = base;
+      if (kind === 'plasma') { const r = Math.hypot(x + 0.5 - 7.2, y + 0.5 - 7.2); col = r < 1.8 ? WHITE : r < 3.2 ? H : r < 4.4 ? L : base; if (!ins(x + 1, y) || !ins(x, y + 1)) col = D; }
+      else if (kind === 'gas') { // a see-through bubble: coloured rim, pale middle, a white glint on the upper left
+        const [cx, cy, r] = BUBBLES.find(([bx, by, br]) => Math.hypot(x + 0.5 - bx, y + 0.5 - by) <= br);
+        const dx = x + 0.5 - cx, dy = y + 0.5 - cy, dd = Math.hypot(dx, dy), a = Math.atan2(dy, dx);
+        col = r - dd < 1.15 ? base : mix(base, WHITE, 0.5);
+        if (r > 3 && dd > r - 2.3 && dd < r - 1.1 && a > -2.75 && a < -1.75) col = WHITE;
+        if (r - dd < 1.15 && (dx > 0.6 || dy > 0.6) && dx + dy > 1.5) col = D;
+      }
+      else if (!ins(x + 1, y) || !ins(x, y + 1)) col = D;
+      else if (!ins(x - 1, y) || !ins(x, y - 1)) col = L;
+      p.set(x, y, col);
+    } else if (ins(x - 1, y) || ins(x + 1, y) || ins(x, y - 1) || ins(x, y + 1)) p.set(x, y, O);
+  }
+  if (kind === 'drop') for (const [x, y] of [[5, 9], [5, 10], [5, 11], [6, 12]]) p.set(x, y, H);
+  if (kind === 'gas') p.set(12, 2, WHITE);
+  if (kind === 'plasma') for (const [x, y] of [[1, 2], [14, 3], [13, 13], [2, 13]]) p.set(x, y, L);
+  return p;
+}
 export function itemIcon(id) {
   return cached('icon:' + id, () => {
     const it = ITEMS[id];
@@ -431,6 +534,7 @@ export function itemIcon(id) {
       return c;
     }
     if (it.shape === 'hull') { const s = casingTex(hullColor(it.tier)); iso(x, hullTop(it.tier), s, s); return c; }
+    if (FLUID_SHAPES[it.shape]) { x.drawImage(fluidIcon(it).done(), 0, 0, 32, 32); return c; }
     const sp = SPRITES[it.shape];
     const p = new Pix(16, 16);
     if (!sp) { for (let y = 4; y < 12; y++) for (let xx = 4; xx < 12; xx++) p.set(xx, y, rgb(it.color)); }
@@ -472,7 +576,27 @@ export function buildingIcon(type, tier) {
     const d = BT[type], N = BICON;
     const c = canvas(N, N), x = c.getContext('2d');
     x.imageSmoothingEnabled = false;
-    if (d.kind === 'belt' || d.kind === 'lift' || d.kind === 'cable' || d.kind === 'hub') {
+    if (d.kind === 'pipe' || d.kind === 'tank' || d.kind === 'coil' || d.kind === 'casing') {
+      const p = tile(BODY), m = hullColor(tier);
+      if (d.kind === 'pipe') {
+        for (let y = 18; y <= 29; y++) rect(p, 6, y, 41, y, mul(m, y < 21 ? 1.12 : y > 26 ? 0.72 : 0.92));
+        for (const x0 of [9, 34]) { rect(p, x0, 15, x0 + 4, 32, mul(m, 0.62)); rect(p, x0 + 1, 16, x0 + 3, 31, mul(m, 0.86)); }
+        rect(p, 6, 17, 41, 17, OUTLINE); rect(p, 6, 30, 41, 30, OUTLINE);
+      } else if (d.kind === 'tank') {
+        const fr = mix(m, WHITE, 0.4);
+        rect(p, 11, 6, 36, 41, mul(fr, 0.7)); rect(p, 12, 7, 35, 40, fr);
+        rect(p, 15, 10, 32, 37, [226, 236, 246]);
+        rect(p, 15, 24, 32, 37, [58, 120, 224]); rect(p, 15, 24, 32, 25, [120, 170, 240]);
+        for (const [x, y] of [[17, 12], [17, 13], [18, 14]]) p.set(x, y, WHITE);
+      } else {
+        const f = d.kind === 'coil' ? coilFace(tier, true) : casingFace();
+        const q = f.done();
+        x.drawImage(p.done(), 0, 0);
+        x.drawImage(q, 8, 8);
+        return c.toDataURL();
+      }
+      x.drawImage(p.done(), 0, 0);
+    } else if (d.kind === 'belt' || d.kind === 'lift' || d.kind === 'cable' || d.kind === 'hub') {
       x.drawImage(tile(BODY).done(), 0, 0);
       if (d.kind === 'belt') x.drawImage(beltTop(), 8, 8);
       else if (d.kind === 'lift') x.drawImage(liftAtlas(!!d.up), 0, 0, 32, 32, 8, 8, 32, 32);

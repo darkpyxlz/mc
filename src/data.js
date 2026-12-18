@@ -35,14 +35,14 @@ export const RESOURCES = [
   { id: 'sand', name: 'Sand', color: '#e6d59a', shape: 'block', tex: 'sand', dist: 0, w: 6 },
   { id: 'redstone_ore', name: 'Redstone Ore', color: '#e02a2a', shape: 'ore', tex: 'ore', dist: 0, w: 5 },
   { id: 'rubber_log', name: 'Rubber Log', color: '#7a5a35', shape: 'block', tex: 'log', dist: 0, w: 5 },
-  { id: 'water', name: 'Water', color: '#3a78e0', shape: 'cell', tex: 'water', dist: 0, w: 4 },
+  { id: 'water', name: 'Water', color: '#3a78e0', shape: 'drop', tex: 'water', dist: 0, w: 4, fluid: true },
   { id: 'salt_ore', name: 'Rock Salt', color: '#f4f0ea', shape: 'ore', tex: 'ore', dist: 24, w: 5 },
   { id: 'galena_ore', name: 'Galena', color: '#8a7fb0', shape: 'ore', tex: 'ore', dist: 24, w: 4 },
   { id: 'bauxite_ore', name: 'Bauxite', color: '#c8603a', shape: 'ore', tex: 'ore', dist: 24, w: 6 },
   { id: 'pentlandite_ore', name: 'Pentlandite', color: '#c8b45a', shape: 'ore', tex: 'ore', dist: 30, w: 5 },
   { id: 'chromite_ore', name: 'Chromite', color: '#7a3a4a', shape: 'ore', tex: 'ore', dist: 30, w: 5 },
   { id: 'gold_ore', name: 'Gold Ore', color: '#f8d838', shape: 'ore', tex: 'ore', dist: 30, w: 4 },
-  { id: 'crude_oil', name: 'Crude Oil', color: '#1c1a22', shape: 'cell', tex: 'oil', dist: 30, w: 5 },
+  { id: 'crude_oil', name: 'Crude Oil', color: '#1c1a22', shape: 'drop', tex: 'oil', dist: 30, w: 5, fluid: true },
   { id: 'rutile_ore', name: 'Rutile', color: '#c07048', shape: 'ore', tex: 'ore', dist: 55, w: 5 },
   { id: 'scheelite_ore', name: 'Scheelite', color: '#e0c08a', shape: 'ore', tex: 'ore', dist: 55, w: 4 },
   { id: 'monazite_ore', name: 'Monazite', color: '#4f9a62', shape: 'ore', tex: 'ore', dist: 55, w: 4 },
@@ -53,7 +53,7 @@ export const RESOURCES = [
   { id: 'naquadah_ore', name: 'Naquadah Ore', color: '#1e5a2a', shape: 'ore', tex: 'ore', dist: 120, w: 3 },
 ];
 export const RES = Object.fromEntries(RESOURCES.map(r => [r.id, r]));
-for (const r of RESOURCES) addItem(r.id, r.name, r.color, r.shape, { tex: r.tex, resource: true });
+for (const r of RESOURCES) addItem(r.id, r.name, r.color, r.shape, { tex: r.tex, resource: true, fluid: !!r.fluid });
 
 // metals & materials: generate the forms we need
 const FORM_NAME = {
@@ -75,13 +75,16 @@ mat('lead', 'Lead', '#7a70a0', ['dust', 'ingot', 'plate']);
 mat('gold', 'Gold', '#fad43c', ['dust', 'ingot', 'plate', 'wire', 'cable']);
 mat('nickel', 'Nickel', '#d2d2a0', ['dust']);
 mat('chrome', 'Chrome', '#f0d4e6', ['dust']);
+mat('cupronickel', 'Cupronickel', '#e3b07a', ['ingot', 'wire']);
+mat('kanthal', 'Kanthal', '#c8d8a0', ['dust', 'ingot', 'wire']);
+mat('nichrome', 'Nichrome', '#dcc8dc', ['dust', 'ingot', 'wire']);
 mat('aluminium', 'Aluminium', '#a8d8f8', ['dust', 'ingot', 'plate', 'rod', 'wire', 'cable']);
 mat('stainless_steel', 'Stainless Steel', '#d4dcec', ['dust', 'ingot', 'plate', 'rod']);
 mat('titanium', 'Titanium', '#dcaee6', ['hot', 'ingot', 'plate', 'rod']);
 mat('neodymium', 'Neodymium', '#a2a2b2', ['dust', 'ingot', 'rod', 'magnet']);
 mat('samarium', 'Samarium', '#dada98', ['dust', 'ingot', 'rod', 'magnet']);
 mat('tungsten', 'Tungsten', '#45454f', ['dust']);
-mat('tungstensteel', 'Tungstensteel', '#5c5c84', ['dust', 'hot', 'ingot', 'plate', 'rod']);
+mat('tungstensteel', 'Tungstensteel', '#5c5c84', ['dust', 'hot', 'ingot', 'plate', 'rod', 'wire']);
 mat('platinum', 'Platinum', '#f4f4cc', ['dust', 'ingot', 'plate', 'wire', 'cable']);
 mat('palladium', 'Palladium', '#c8c8a8', ['dust']);
 mat('rhodium', 'Rhodium', '#eabccc', ['dust']);
@@ -90,11 +93,11 @@ mat('rhodium_plated_palladium', 'Rhodium-Plated Palladium', '#e6aac6', ['dust', 
 mat('naquadah', 'Naquadah', '#2f5236', ['dust']);
 mat('enriched_naquadah', 'Enriched Naquadah', '#3e8a4a', ['dust']);
 mat('naquadria', 'Naquadria', '#1c2e1c', ['dust']);
-mat('naquadah_alloy', 'Naquadah Alloy', '#2c402e', ['dust', 'hot', 'ingot', 'plate', 'rod']);
+mat('naquadah_alloy', 'Naquadah Alloy', '#2c402e', ['dust', 'hot', 'ingot', 'plate', 'rod', 'wire']);
 mat('vanadium', 'Vanadium', '#62627a', ['dust']);
 mat('gallium', 'Gallium', '#dce4f4', ['dust']);
 mat('vanadium_gallium', 'Vanadium-Gallium', '#8484a8', ['dust', 'hot', 'ingot', 'wire', 'cable']);
-mat('darmstadtium', 'Darmstadtium', '#c8a454', ['dust', 'hot', 'ingot', 'plate', 'rod']);
+mat('darmstadtium', 'Darmstadtium', '#c8a454', ['dust', 'hot', 'ingot', 'plate', 'rod', 'wire']);
 mat('yttrium', 'Yttrium', '#cedece', ['dust']);
 mat('barium', 'Barium', '#acacbc', ['dust']);
 mat('ybco', 'Yttrium Barium Cuprate', '#8a668a', ['dust', 'hot', 'ingot', 'wire', 'cable']);
@@ -135,19 +138,22 @@ dust('vanadium_magnetite_dust', 'Vanadium Magnetite Dust', '#40406a');
 dust('barite_dust', 'Barite Dust', '#ece8d8');
 dust('raw_naquadah_dust', 'Raw Naquadah Dust', '#1e5a2a');
 
-const cell = (id, name, color) => addItem(id, name, color, 'cell');
-cell('diesel', 'Diesel', '#e6c640'); cell('naphtha', 'Naphtha', '#ece676'); cell('refinery_gas', 'Refinery Gas', '#dcdcf4');
-cell('methane', 'Methane', '#f2a6e6'); cell('air', 'Air', '#dcf4ff'); cell('nitrogen', 'Nitrogen', '#66c8e6');
-cell('oxygen', 'Oxygen', '#86b6ff'); cell('hydrogen', 'Hydrogen', '#5a5aff'); cell('chlorine', 'Chlorine', '#c6f466');
-cell('ethylene', 'Ethylene', '#eeeeee'); cell('benzene', 'Benzene', '#5a4834'); cell('butadiene', 'Butadiene', '#a6866a');
-cell('styrene', 'Styrene', '#c6a686'); cell('ammonia', 'Ammonia', '#4656a6'); cell('nitric_acid', 'Nitric Acid', '#d6e686');
-cell('hydrochloric_acid', 'Hydrochloric Acid', '#b6d6b6'); cell('aqua_regia', 'Aqua Regia', '#e6a646');
-cell('titanium_tetrachloride', 'Titanium Tetrachloride', '#d646d6'); cell('cetane_diesel', 'Cetane-Boosted Diesel', '#cee646');
-cell('deuterium', 'Deuterium', '#a6a6ff'); cell('tritium', 'Tritium', '#ff6666'); cell('growth_medium', 'Sterilized Growth Medium', '#a6e666');
-cell('uu_matter', 'UU-Matter', '#a626c6'); cell('spacetime_condensate', 'Spacetime Condensate', '#3626a6'); cell('aether_flux', 'Aether Flux', '#ffb6ff');
-const plasma = (id, name, color) => addItem(id, name, color, 'plasma');
+// Fluids travel in pipes, never on belts. Amounts are in litres (L).
+const liquid = (id, name, color) => addItem(id, name, color, 'drop', { fluid: true });
+const gas = (id, name, color) => addItem(id, name, color, 'gas', { fluid: true });
+liquid('diesel', 'Diesel', '#e6c640'); liquid('naphtha', 'Naphtha', '#ece676'); gas('refinery_gas', 'Refinery Gas', '#c8c8e8');
+gas('methane', 'Methane', '#f2a6e6'); gas('air', 'Air', '#b8e0f4'); gas('nitrogen', 'Nitrogen', '#66c8e6');
+gas('oxygen', 'Oxygen', '#86b6ff'); gas('hydrogen', 'Hydrogen', '#5a5aff'); gas('chlorine', 'Chlorine', '#b6e050');
+gas('ethylene', 'Ethylene', '#c8c8d0'); liquid('benzene', 'Benzene', '#5a4834'); gas('butadiene', 'Butadiene', '#a6866a');
+liquid('styrene', 'Styrene', '#c6a686'); gas('ammonia', 'Ammonia', '#4656a6'); liquid('nitric_acid', 'Nitric Acid', '#d6e686');
+liquid('hydrochloric_acid', 'Hydrochloric Acid', '#a6c6a6'); liquid('aqua_regia', 'Aqua Regia', '#e6a646');
+liquid('titanium_tetrachloride', 'Titanium Tetrachloride', '#d646d6'); liquid('cetane_diesel', 'Cetane-Boosted Diesel', '#cee646');
+gas('deuterium', 'Deuterium', '#a6a6ff'); gas('tritium', 'Tritium', '#ff6666'); liquid('growth_medium', 'Sterilized Growth Medium', '#a6e666');
+liquid('uu_matter', 'UU-Matter', '#a626c6'); liquid('spacetime_condensate', 'Spacetime Condensate', '#3626a6'); liquid('aether_flux', 'Aether Flux', '#ffb6ff');
+const plasma = (id, name, color) => addItem(id, name, color, 'plasma', { fluid: true });
 plasma('helium_plasma', 'Helium Plasma', '#ffe686'); plasma('nickel_plasma', 'Nickel Plasma', '#86ff86');
 plasma('americium_plasma', 'Americium Plasma', '#c686ff'); plasma('quark_gluon_plasma', 'Quark-Gluon Plasma', '#ff4686');
+export const isFluid = id => !!(ITEMS[id] && ITEMS[id].fluid);
 
 const sheet = (id, name, color) => addItem(id, name, color, 'sheet');
 sheet('rubber_sheet', 'Rubber Sheet', '#2e2e34'); sheet('polyethylene_sheet', 'Polyethylene Sheet', '#f0f0f0');
@@ -212,21 +218,26 @@ for (let t = 0; t < NT; t++) {
 
 // ---------------------------------------------------------------- recipes
 export const RECIPES = [];
+export const RECIPE_BY_KEY = new Map(); // stable recipe names for save files (list positions move when recipes are added)
+// "2 iron_dust + water": fluids are counted in buckets of 1000 L unless written in litres ("250L water")
 function parse(s) {
   const o = {};
   if (!s) return o;
   for (const part of s.split('+')) {
     const p = part.trim();
     if (!p) continue;
-    const m = p.match(/^(\d+)\s+(\S+)$/);
-    const [n, id] = m ? [+m[1], m[2]] : [1, p];
-    o[id] = (o[id] || 0) + n;
+    const m = p.match(/^(\d+)(L?)\s+(\S+)$/);
+    const [n, lit, id] = m ? [+m[1], m[2], m[3]] : [1, '', p];
+    o[id] = (o[id] || 0) + (lit || !isFluid(id) ? n : n * 1000);
   }
   return o;
 }
 function R(m, tier, eut, secs, ins, outs, cat) {
   const t = typeof tier === 'number' ? tier : TI[tier];
-  RECIPES.push({ id: RECIPES.length, m, tier: t, eut: Math.round(eut), ticks: Math.max(1, Math.round(secs * 20)), i: parse(ins), o: parse(outs), c: cat ? parse(cat) : null });
+  const r = { id: RECIPES.length, key: `${m}:${ins}>${outs}`, m, tier: t, eut: Math.round(eut), ticks: Math.max(1, Math.round(secs * 20)), i: parse(ins), o: parse(outs), c: cat ? parse(cat) : null };
+  RECIPES.push(r);
+  RECIPE_BY_KEY.set(r.key, r);
+  return RECIPES[RECIPES.length - 1];
 }
 const eu = (t, f) => Math.max(2, Math.round(V[t] * f)); // recipe EU/t as a fraction of tier voltage
 
@@ -251,6 +262,7 @@ R('furnace', 0, 4, 2, 'sand', 'glass');
 R('alloy_smelter', 0, 4, 3, '3 copper_ingot + tin_ingot', '4 bronze_ingot');
 R('alloy_smelter', 0, 4, 3, '3 copper_dust + tin_dust', '4 bronze_ingot');
 R('alloy_smelter', 0, 4, 2, 'copper_ingot + 4 redstone', 'red_alloy_ingot');
+R('alloy_smelter', 1, 16, 4, 'copper_dust + nickel_dust', '2 cupronickel_ingot');
 
 // --- forge hammer / bender / lathe / wiremill / polarizer ---
 for (const m of ['iron', 'copper', 'bronze', 'steel', 'lead', 'gold']) R('forge_hammer', 0, 4, 2, `3 ${m}_ingot`, `2 ${m}_plate`);
@@ -267,7 +279,8 @@ R('lathe', 3, eu(3, 0.25), 4, 'diamond', 'diamond_lens');
 R('lathe', 5, eu(5, 0.25), 4, 'sapphire', 'sapphire_lens');
 R('lathe', 7, eu(7, 0.25), 4, 'quantum_crystal', 'quantum_lens');
 const WIRE = [['red_alloy', 0], ['copper', 0], ['tin', 0], ['gold', 0], ['aluminium', 1], ['platinum', 4], ['iridium', 5], ['vanadium_gallium', 6],
-  ['ybco', 7], ['europium', 8], ['neutronium', 8], ['stellarium', 9], ['cosmium', 10], ['chronium', 11], ['aetherium', 12]];
+  ['ybco', 7], ['europium', 8], ['neutronium', 8], ['stellarium', 9], ['cosmium', 10], ['chronium', 11], ['aetherium', 12],
+  ['cupronickel', 1], ['kanthal', 2], ['nichrome', 3], ['tungstensteel', 4], ['naquadah_alloy', 6], ['darmstadtium', 7]];
 for (const [m, t] of WIRE) R('wiremill', t, t ? eu(t, 0.25) : 2, 1.5, `${m}_ingot`, `2 ${m}_wire`);
 for (const [m, t] of [['iron', 0], ['steel', 1], ['neodymium', 3], ['samarium', 5]]) R('polarizer', t, t ? eu(t, 0.25) : 4, 2, `${m}_rod`, `${m}_magnet`);
 
@@ -275,24 +288,34 @@ for (const [m, t] of [['iron', 0], ['steel', 1], ['neodymium', 3], ['samarium', 
 R('extractor', 0, 2, 2, 'rubber_log', '2 raw_rubber');
 R('compressor', 0, 2, 2, '2 raw_rubber', 'rubber_sheet');
 
-// --- blast furnace ---
-R('blast_furnace', 0, 8, 6, 'iron_ingot + 2 coal', 'steel_ingot');
-R('blast_furnace', 1, 30, 8, 'aluminium_dust', 'aluminium_ingot');
-R('blast_furnace', 2, 120, 8, 'stainless_steel_dust', 'stainless_steel_ingot');
-R('blast_furnace', 2, 120, 15, '8 silicon_dust', 'silicon_boule');
-R('blast_furnace', 3, 480, 10, 'titanium_tetrachloride + 4 sodium_dust', 'titanium_hot + 4 salt_dust');
-R('blast_furnace', 3, 480, 8, 'neodymium_dust', 'neodymium_ingot');
-R('blast_furnace', 4, 1920, 12, 'tungstensteel_dust', 'tungstensteel_hot');
-R('blast_furnace', 4, 1920, 8, 'platinum_dust', 'platinum_ingot');
-R('blast_furnace', 4, 1920, 8, 'samarium_dust', 'samarium_ingot');
-R('blast_furnace', 5, 7680, 12, 'rhodium_plated_palladium_dust', 'rhodium_plated_palladium_hot');
-R('blast_furnace', 5, 7680, 10, 'iridium_dust', 'iridium_ingot');
-R('blast_furnace', 6, 30720, 15, 'naquadah_alloy_dust', 'naquadah_alloy_hot');
-R('blast_furnace', 6, 30720, 15, 'vanadium_gallium_dust', 'vanadium_gallium_hot');
-R('blast_furnace', 7, 122880, 15, 'darmstadtium_dust', 'darmstadtium_hot');
-R('blast_furnace', 7, 122880, 15, 'ybco_dust', 'ybco_hot');
-R('blast_furnace', 7, 122880, 10, 'europium_dust', 'europium_ingot');
-R('blast_furnace', 8, 491520, 20, 'neutronium_dust', 'neutronium_hot');
+// --- blast furnaces ---
+// The Primitive Blast Furnace makes early steel without power. Everything hotter needs the Electric Blast Furnace,
+// a multiblock whose heating coils set its heat (in kelvin). Each recipe needs a minimum heat.
+R('blast_furnace', 0, 0, 8, 'iron_ingot + 2 coal', 'steel_ingot');
+const EBF = (t, eut, secs, ins, outs, heat) => { R('ebf', t, eut, secs, ins, outs).heat = heat; };
+EBF(1, 30, 4, 'iron_dust + oxygen', 'steel_ingot', 1000);
+EBF(1, 30, 8, 'aluminium_dust', 'aluminium_ingot', 1700);
+EBF(2, 120, 8, 'stainless_steel_dust', 'stainless_steel_ingot', 1700);
+EBF(2, 120, 15, '8 silicon_dust', 'silicon_boule', 1700);
+EBF(2, 120, 6, 'kanthal_dust', 'kanthal_ingot', 1800);
+EBF(3, 480, 8, 'nichrome_dust', 'nichrome_ingot', 2700);
+EBF(3, 480, 10, 'titanium_tetrachloride + 4 sodium_dust', 'titanium_hot + 4 salt_dust', 1900);
+EBF(3, 480, 8, 'neodymium_dust', 'neodymium_ingot', 1300);
+EBF(4, 1920, 12, 'tungstensteel_dust', 'tungstensteel_hot', 3000);
+EBF(4, 1920, 8, 'platinum_dust', 'platinum_ingot', 2000);
+EBF(4, 1920, 8, 'samarium_dust', 'samarium_ingot', 1400);
+EBF(5, 7680, 12, 'rhodium_plated_palladium_dust', 'rhodium_plated_palladium_hot', 4500);
+EBF(5, 7680, 10, 'iridium_dust', 'iridium_ingot', 4400);
+EBF(6, 30720, 15, 'naquadah_alloy_dust', 'naquadah_alloy_hot', 5400);
+EBF(6, 30720, 15, 'vanadium_gallium_dust', 'vanadium_gallium_hot', 4500);
+EBF(7, 122880, 15, 'darmstadtium_dust', 'darmstadtium_hot', 7200);
+EBF(7, 122880, 15, 'ybco_dust', 'ybco_hot', 6000);
+EBF(7, 122880, 10, 'europium_dust', 'europium_ingot', 5000);
+EBF(8, 491520, 20, 'neutronium_dust', 'neutronium_hot', 9000);
+// heating coils, one grade per voltage tier (index = tier)
+export const COILS = [null,
+  { mat: 'cupronickel', heat: 1800 }, { mat: 'kanthal', heat: 2700 }, { mat: 'nichrome', heat: 3600 }, { mat: 'tungstensteel', heat: 4500 },
+  { mat: 'iridium', heat: 5400 }, { mat: 'naquadah_alloy', heat: 7200 }, { mat: 'darmstadtium', heat: 9000 }, { mat: 'neutronium', heat: 10800 }];
 
 // --- vacuum freezer ---
 for (const [m, t] of [['titanium', 3], ['tungstensteel', 4], ['rhodium_plated_palladium', 5], ['naquadah_alloy', 6], ['vanadium_gallium', 6],
@@ -325,6 +348,8 @@ R('electrolyzer', 4, 480, 4, 'calcium_chloride_dust', 'chlorine');
 
 // --- mixer ---
 R('mixer', 2, 30, 8, '4 iron_dust + nickel_dust + chrome_dust', '6 stainless_steel_dust');
+R('mixer', 2, 120, 6, 'iron_dust + aluminium_dust + chrome_dust', '3 kanthal_dust');
+R('mixer', 3, 480, 6, '4 nickel_dust + chrome_dust', '5 nichrome_dust');
 R('mixer', 3, 120, 4, '2 diesel + nitric_acid', '2 cetane_diesel');
 R('mixer', 3, 120, 4, 'nitric_acid + 3 hydrochloric_acid', '2 aqua_regia');
 R('mixer', 4, 480, 5, 'tungsten_dust + steel_dust', '2 tungstensteel_dust');
@@ -462,6 +487,7 @@ G('eternity_core', 1, '');
 
 // -------------------------------------------------------------- buildings
 // kind: belt | lift | splitter | filter | trash | bus_in | bus_out | cable | transformer | battery | machine | drill | generator | hub
+//       | pipe | tank | pump | casing | coil
 export const BT = {};
 function B(type, def) { BT[type] = { type, ...def }; }
 B('belt', { name: 'Conveyor Belt', cat: 'logistics', kind: 'belt', free: true, desc: 'Moves items forward. Accepts items from the back and both sides. Drag to draw a line.' });
@@ -470,11 +496,13 @@ B('lift_down', { name: 'Lift (Down)', cat: 'logistics', kind: 'lift', up: false,
 B('splitter', { name: 'Splitter', cat: 'logistics', kind: 'splitter', free: true, desc: 'Takes items from the back and spreads them over front, left and right.' });
 B('filter', { name: 'Filter', cat: 'logistics', kind: 'filter', free: true, desc: 'Items matching the filter go forward, everything else to the sides. Click it (no tool selected) to choose the item.' });
 B('trash', { name: 'Trash Can', cat: 'logistics', kind: 'trash', free: true, desc: 'Voids every item it receives.' });
-B('export_bus', { name: 'Export Bus', cat: 'logistics', kind: 'bus_out', minTier: 1, comps: { conveyor: 1, robot_arm: 1 }, circ: 1, cab: 1, desc: 'Wirelessly pulls the chosen item out of Hub storage and pushes it forward. Works anywhere. Needs power. Faster at higher tiers.' });
-B('import_bus', { name: 'Import Bus', cat: 'logistics', kind: 'bus_in', minTier: 1, comps: { conveyor: 1, field_gen: 1 }, circ: 1, cab: 1, desc: 'Wirelessly sends every item it receives into Hub storage. Works anywhere. Needs power.' });
+B('export_bus', { name: 'Export Bus', cat: 'logistics', kind: 'bus_out', minTier: 1, comps: { conveyor: 1, robot_arm: 1 }, circ: 1, cab: 1, desc: 'Wirelessly pulls the chosen item out of Hub storage and pushes it forward. Set it to a fluid and it fills the pipes around it instead. Works anywhere. Needs power. Faster at higher tiers.' });
+B('import_bus', { name: 'Import Bus', cat: 'logistics', kind: 'bus_in', minTier: 1, comps: { conveyor: 1, field_gen: 1 }, circ: 1, cab: 1, desc: 'Wirelessly sends every item it receives, and the fluid in the pipes around it, into Hub storage. Works anywhere. Needs power.' });
 B('cable', { name: 'Cable', cat: 'power', kind: 'cable', minTier: 0, desc: 'Carries EU. Connects to cables and machines on all 6 sides, including the layers above and below. Burns if it carries a higher voltage than its tier.' });
 B('transformer', { name: 'Transformer', cat: 'power', kind: 'transformer', minTier: 1, desc: 'Step-down: takes tier power on every side and outputs one tier lower on the arrow side. Click it to switch to step-up.' });
 B('battery_buffer', { name: 'Battery Buffer', cat: 'power', kind: 'battery', minTier: 0, desc: 'Stores surplus EU and releases it when demand is higher than supply. Emits power at its own tier.' });
+B('pipe', { name: 'Pipe', cat: 'fluids', kind: 'pipe', minTier: 0, tierName: t => `${MATS[TIERDEF[t].M].name} Pipe`, desc: 'Carries one fluid. Connects to pipes, tanks, pumps and machines on all 6 sides, including the layers above and below. Higher tiers move more fluid per second. Pipes touching the Hub fill its storage.' });
+B('fluid_tank', { name: 'Fluid Tank', cat: 'fluids', kind: 'tank', minTier: 0, desc: 'Stores a large amount of one fluid. It joins the pipes and tanks it touches, so stacked tanks and pipes share their fluid.' });
 
 const MACH = [
   // type, name, cat, minTier, comps, circ, cab
@@ -487,7 +515,7 @@ const MACH = [
   ['extractor', 'Extractor', 'basic', 0, { piston: 1, pump: 1 }, 1, 2],
   ['wiremill', 'Wiremill', 'basic', 0, { motor: 2 }, 1, 2],
   ['assembler', 'Assembler', 'basic', 0, { robot_arm: 2, conveyor: 2 }, 2, 2],
-  ['blast_furnace', 'Blast Furnace', 'basic', 0, {}, 3, 4],
+  ['blast_furnace', 'Primitive Blast Furnace', 'basic', 0, {}, 3, 4, 'Burns coal to turn iron ingots into steel. Needs no power. Hotter metals need the Electric Blast Furnace multiblock.'],
   ['bender', 'Bending Machine', 'basic', 0, { piston: 2, motor: 2 }, 2, 2],
   ['lathe', 'Lathe', 'basic', 0, { motor: 1, piston: 1 }, 1, 2],
   ['polarizer', 'Polarizer', 'basic', 0, {}, 1, 4],
@@ -510,6 +538,15 @@ for (const [type, name, cat, minTier, comps, circ, cab, desc] of MACH) {
   B(type, { name, cat, kind: type === 'drill' ? 'drill' : 'machine', minTier, comps, circ, cab, desc: desc || '' });
 }
 BT.drill.ulvCost = { hull_ulv: 1, iron_plate: 4, bronze_plate: 2 };
+BT.drill.desc = 'Mines the ore below it (layer 1 only). Fluids need a Pump instead. ULV drills need no power; higher tiers need power but mine faster.';
+Object.assign(BT.blast_furnace, { maxTier: 0, nopower: true });
+B('fluid_pump', { name: 'Pump', cat: 'fluids', kind: 'pump', minTier: 0, comps: { pump: 1, motor: 1 }, circ: 1, cab: 2, ulvCost: { hull_ulv: 1, bronze_plate: 4, glass: 2 },
+  desc: 'Pumps the fluid below it (Water or Crude Oil, layer 1 only) into the pipes around it. ULV pumps need no power; higher tiers need power but pump faster.' });
+B('ebf', { name: 'Electric Blast Furnace', cat: 'multi', kind: 'machine', multi: 'ebf', minTier: 1, comps: {}, circ: 3, cab: 4,
+  desc: 'Multiblock. Needs a 3x3x3 structure behind it: Heat-Proof Casings on its own layer and two layers up, and a ring of 8 Heating Coils on the layer in between, with the centre left empty. The coils set its heat. Click it to see the structure and build what is missing.' });
+B('heat_casing', { name: 'Heat-Proof Casing', cat: 'multi', kind: 'casing', minTier: 0, maxTier: 0, desc: 'Structure block for the Electric Blast Furnace (18 per furnace).' });
+B('coil', { name: 'Heating Coil', cat: 'multi', kind: 'coil', minTier: 1, maxTier: COILS.length - 1, tierName: t => `${MATS[COILS[t].mat].name} Coil`,
+  desc: 'Structure block for the Electric Blast Furnace (8 per furnace). The furnace is as hot as its weakest coil.' });
 const GEN_COMPS = [{}, { motor: 2 }, { piston: 2, motor: 1 }, { motor: 2 }, { piston: 4, motor: 2 }, { pump: 4 }, { field_gen: 1, pump: 2 },
   { motor: 4, pump: 2 }, { motor: 4, pump: 4 }, { motor: 4, field_gen: 2 }, { field_gen: 4 }, { field_gen: 4 }, { field_gen: 4 }, { field_gen: 4 }, { field_gen: 8 }];
 GENERATORS.forEach(([type, name], t) => B(type, {
@@ -521,19 +558,20 @@ B('hub', { name: 'Hub', cat: 'none', kind: 'hub', desc: 'Central storage. Every 
 
 export const CATEGORIES = [
   { id: 'logistics', name: 'Logistics', types: ['belt', 'lift_up', 'lift_down', 'splitter', 'filter', 'trash', 'export_bus', 'import_bus'] },
+  { id: 'fluids', name: 'Fluids', types: ['pipe', 'fluid_tank', 'fluid_pump'] },
   { id: 'power', name: 'Power', types: ['cable', 'transformer', 'battery_buffer'] },
   { id: 'basic', name: 'Machines', types: MACH.filter(m => m[2] === 'basic').map(m => m[0]) },
   { id: 'advanced', name: 'Advanced', types: MACH.filter(m => m[2] === 'advanced').map(m => m[0]) },
+  { id: 'multi', name: 'Multiblock', types: ['ebf', 'heat_casing', 'coil'] },
   { id: 'generators', name: 'Generators', types: GENERATORS.map(g => g[0]) },
 ];
 
 export function tierRange(type) {
   const d = BT[type];
   if (d.free) return [0, 0];
-  if (d.kind === 'generator') return [d.minTier, d.maxTier];
-  return [d.minTier ?? 0, NT - 1];
+  return [d.minTier ?? 0, d.maxTier ?? NT - 1];
 }
-export const isTiered = type => !BT[type].free && BT[type].kind !== 'generator';
+export const isTiered = type => { const [a, b] = tierRange(type); return b > a; };
 
 export function buildCost(type, t) {
   const d = BT[type];
@@ -545,6 +583,10 @@ export function buildCost(type, t) {
     return c;
   }
   if (d.kind === 'battery') return t === 0 ? { hull_ulv: 1, red_alloy_wire: 4, bronze_plate: 4 } : { [HULL[t]]: 1, [CABLE_ITEM[t]]: 4, [PLATE[t]]: 4 };
+  if (d.kind === 'pipe') return { [PLATE[t]]: 1 };
+  if (d.kind === 'tank') return { [PLATE[t]]: 6, glass: 2 };
+  if (d.kind === 'casing') return { steel_plate: 4 };
+  if (d.kind === 'coil') return { [`${COILS[t].mat}_wire`]: 8, [PLATE[t]]: 2 };
   const nComp = Object.values(d.comps || {}).reduce((a, b) => a + b, 0);
   if (t === 0) return d.ulvCost ? { ...d.ulvCost } : { hull_ulv: 1, bronze_plate: 2 + 2 * nComp };
   const c = { [HULL[t]]: 1 };
@@ -567,6 +609,9 @@ for (const r of RECIPES) {
 for (const list of Object.values(BY_MACHINE)) {
   list.sort((a, b) => (Object.keys(b.i).length + Object.keys(b.c || {}).length) - (Object.keys(a.i).length + Object.keys(a.c || {}).length) || a.tier - b.tier);
 }
+// machines with at least one fluid in a recipe connect to pipes
+export const FLUID_USERS = new Set();
+for (const r of RECIPES) if ([...Object.keys(r.i), ...Object.keys(r.o)].some(isFluid)) FLUID_USERS.add(r.m);
 // which buildings use an item in their construction
 export const BUILT_WITH = {};
 for (const type of Object.keys(BT)) {
@@ -575,7 +620,7 @@ for (const type of Object.keys(BT)) {
 }
 
 // ---------------------------------------------------------------- start kit
-export const STARTER = { drill: 8, coal_boiler: 3, furnace: 3, macerator: 1, alloy_smelter: 2, forge_hammer: 2, wiremill: 2, assembler: 2, extractor: 1, compressor: 1, blast_furnace: 1, lathe: 1, polarizer: 1 };
+export const STARTER = { drill: 8, coal_boiler: 3, furnace: 3, macerator: 1, alloy_smelter: 2, forge_hammer: 2, wiremill: 2, assembler: 2, extractor: 1, compressor: 1, blast_furnace: 1, lathe: 1, polarizer: 1, fluid_pump: 1, pipe: 12 };
 export function starterKit() {
   const kit = { red_alloy_wire: 80, hull_ulv: 4, bronze_plate: 24 };
   for (const [type, n] of Object.entries(STARTER)) {
@@ -588,11 +633,11 @@ export function starterKit() {
 // ------------------------------------------------------------------ guide
 export const GUIDE = [
   'Drills on <b>Coal</b> feed a <b>Coal Boiler</b> by belt. Lay <b>ULV cable</b> from the boiler to your machines. Cables also link straight up and down between layers. Drills that mine iron, copper and tin go to <b>Electric Furnaces</b>, then belt the ingots into the <b>Hub</b>. Everything in the Hub is storage, and building spends it.',
-  'Bronze: an <b>Alloy Smelter</b> takes 3 copper + 1 tin. Plates come from the <b>Forge Hammer</b>. Red alloy is copper + 4 redstone, made into wire by the <b>Wiremill</b>. An <b>Assembler</b> turns 8 bronze plates + 2 red alloy wire into a <b>ULV Machine Hull</b> for more machines.',
-  'LV: <b>Steel</b> comes from the Blast Furnace (iron ingot + 2 coal). <b>Rubber</b>: Extractor (rubber log), then Compressor. <b>Tin Cable</b> = tin wire + rubber sheet. Electronic Circuit = resin board + 2 resistors + vacuum tube + 2 tin wire. Then make LV motors, pistons, arms and the <b>LV Hull</b> (8 steel plates + 2 tin cable). The <b>Steam Turbine</b> burns coal + water.',
-  'MV: Electrolyze <b>Bauxite</b> dust, then Blast Furnace it into aluminium. Electrolyzing sand gives silicon for transistors. <b>Crude Oil</b> goes through a Distillation Tower to make diesel for the Combustion Generator. Use <b>Transformers</b> to step power down. <b>Export Buses</b> (LV+) pull stored items out of the Hub anywhere.',
-  'HV: Stainless steel = Mixer (4 iron + nickel + chrome dust), then Blast Furnace. Chips: silicon boule, then Cutter, then Laser Engraver (with a glass lens). Plastic comes from ethylene (crack naphtha with water).',
-  'EV: Titanium = rutile + coal dust + chlorine into TiCl₄. Blast Furnace that with sodium, then cool the hot ingot in the Vacuum Freezer. Neodymium magnets come from monazite.',
-  'IV: Tungstensteel = scheelite + HCl into tungstic acid, then Electrolyzer, Mixer with steel dust, Blast Furnace and Vacuum Freezer. Platinum comes from sheldonite and aqua regia. The Nuclear Reactor burns uranium fuel rods.',
-  'LuV+: Rhodium-plated palladium, iridium cables, Naquadah Reactors. The Fusion Reactor makes plasma for Plasma Turbines. Neutronium is fused from americium + naquadria. The Mass Fabricator turns EU into UU-Matter. The Stellar Forge makes exotic metals up to <b>Omnium</b>. Final goal: build the <b>Eternity Core</b>.',
+  'Bronze: an <b>Alloy Smelter</b> takes 3 copper + 1 tin. Plates come from the <b>Forge Hammer</b>. Red alloy is copper + 4 redstone, made into wire by the <b>Wiremill</b>. An <b>Assembler</b> turns 8 bronze plates + 2 red alloy wire into a <b>ULV Machine Hull</b> for more machines. The <b>Primitive Blast Furnace</b> needs no power: it turns an iron ingot + 2 coal into <b>steel</b>.',
+  '<b>Fluids</b>: put a <b>Pump</b> on water and run <b>Pipes</b> to the machines that use it. A pipe network carries one fluid; click a pipe to see it, choose its fluid or empty it. Pipes touching the Hub fill its storage. <b>Rubber</b>: Extractor (rubber log), then Compressor. <b>Tin Cable</b> = tin wire + rubber sheet. Electronic Circuit = resin board + 2 resistors + vacuum tube + 2 tin wire. Then make LV motors, pistons, arms and the <b>LV Hull</b> (8 steel plates + 2 tin cable). The <b>Steam Turbine</b> burns coal + water.',
+  '<b>Electric Blast Furnace</b>: centrifuge pentlandite for nickel, make cupronickel in an LV Alloy Smelter, draw it into wire and make <b>Cupronickel Coils</b>. Place the furnace on layer 1 to 3, then click it: it shows the 3x3x3 structure behind it and can build the missing casings and coils. It reaches 1,800 K, enough for <b>aluminium</b> (1,700 K). Electrolyzing sand gives silicon. Pump <b>Crude Oil</b> and distill it into diesel for the Combustion Generator. <b>Export Buses</b> pull items and fluids out of the Hub anywhere.',
+  'HV: Stainless steel = Mixer (4 iron + nickel + chrome dust), then the Electric Blast Furnace. <b>Kanthal Coils</b> (iron + aluminium + chrome) reach 2,700 K. Chips: silicon boule, then Cutter, then Laser Engraver (with a glass lens). Plastic comes from ethylene (crack naphtha with water).',
+  'EV: Titanium = rutile + coal dust + chlorine into TiCl₄, a fluid. Blast it with sodium at 1,900 K, then cool the hot ingot in the Vacuum Freezer. <b>Nichrome Coils</b> reach 3,600 K. Neodymium magnets come from monazite.',
+  'IV: Tungstensteel (3,000 K) = scheelite + HCl into tungstic acid, then Electrolyzer, Mixer with steel dust, Blast Furnace and Vacuum Freezer. Platinum comes from sheldonite and aqua regia. The Nuclear Reactor burns uranium fuel rods.',
+  'LuV+: Rhodium-plated palladium, iridium cables, Naquadah Reactors, and better coils for hotter metals, up to neutronium at 9,000 K. The Fusion Reactor makes plasma for Plasma Turbines. Neutronium is fused from americium + naquadria. The Mass Fabricator turns EU into UU-Matter. The Stellar Forge makes exotic metals up to <b>Omnium</b>. Final goal: build the <b>Eternity Core</b>.',
 ];

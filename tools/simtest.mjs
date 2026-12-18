@@ -1,7 +1,7 @@
 // Headless simulation tests (no browser needed).
-import { World, LAYERS } from '../src/world.js';
-import { step, TPS } from '../src/sim.js';
-import { ITEMS } from '../src/data.js';
+import { World, LAYERS, fcap, tankCap } from '../src/world.js';
+import { step, TPS, busFluid } from '../src/sim.js';
+import { ITEMS, RECIPES } from '../src/data.js';
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -78,7 +78,7 @@ function findRes(w, id, near = [0, 0]) {
   w.place('macerator', 0, 51, 52, 0, 0, { free: true }); // ULV machine will explode
   w.place('macerator', 1, 50, 51, 0, 0, { free: true }); // LV machine fine
   const tur = w.get(50, 50, 0);
-  tur.buf.coal = 4; tur.buf.water = 4;
+  tur.buf.coal = 4; tur.buf.water = 4000;
   run(w, 3);
   const evs = w.events.filter(e => e.type === 'explode' || e.type === 'burn');
   ok(!w.get(52, 50, 0) && !w.get(51, 52, 0), 'ULV cable burned and ULV macerator exploded on an LV network');
@@ -90,7 +90,7 @@ function findRes(w, id, near = [0, 0]) {
   w2.place('steam_turbine', 1, 50, 50, 0, 0, { free: true });
   w2.place('cable', 0, 51, 50, 0, 0, { free: true });
   w2.place('furnace', 0, 52, 50, 0, 0, { free: true });
-  Object.assign(w2.get(50, 50, 0).buf, { coal: 2, water: 2 });
+  Object.assign(w2.get(50, 50, 0).buf, { coal: 2, water: 2000 });
   run(w2, 3);
   ok(!!w2.get(51, 50, 0) && !!w2.get(52, 50, 0) && w2.get(52, 50, 0).energy === 0, 'with hazards off, the overvolted machine just refuses power');
 }
@@ -104,7 +104,7 @@ function findRes(w, id, near = [0, 0]) {
   w.place('cable', 0, 63, 0, 0, 0, { free: true });
   w.place('furnace', 0, 64, 0, 0, 0, { free: true });
   w.place('battery_buffer', 0, 63, 1, 0, 0, { free: true });
-  Object.assign(w.get(60, 0, 0).buf, { coal: 10, water: 10 });
+  Object.assign(w.get(60, 0, 0).buf, { coal: 10, water: 10000 });
   w.get(64, 0, 0).buf.sand = 4;
   run(w, 20);
   ok(w.get(64, 0, 0) && w.get(64, 0, 0).energy > 0, 'ULV furnace powered through LV->ULV transformer without exploding');
@@ -171,6 +171,150 @@ function findRes(w, id, near = [0, 0]) {
   P.place('belt', 0, -300, 250, top, 1, { free: true });
   const { world: P2 } = World.deserialize(P.serialize());
   ok(P2.get(-300, 250, top) && P2.get(-300, 250, top).type === 'belt' && !P2.get(-300, 250, 0) && P2.get(80, 80, top).type === 'furnace', 'save/load keeps buildings on layer 5');
+}
+
+// 8) fluids: a pump fills a pipe, an electrolyzer splits the water into two different pipes, networks never mix
+{
+  const w = new World(11, false);
+  const [wx, wy] = findRes(w, 'water', [40, 40]);
+  ok(!w.canPlace('drill', 0, wx, wy, 0, 0).ok && /Pump/.test(w.canPlace('drill', 0, wx, wy, 0, 0).reason), 'drills refuse water: it needs a pump');
+  const [ix, iy] = findRes(w, 'iron_ore');
+  ok(!w.canPlace('fluid_pump', 0, ix, iy, 0, 0).ok, 'pumps refuse ore');
+  const pump = w.place('fluid_pump', 0, wx, wy, 0, 0, { free: true });
+  w.place('pipe', 0, wx, wy, 1, 0, { free: true });            // pipe straight up from the pump
+  const el = w.place('electrolyzer', 1, wx, wy, 2, 0, { free: true });
+  el.energy = 1e6;
+  w.place('pipe', 0, wx + 1, wy, 2, 0, { free: true });        // east: hydrogen
+  w.place('pipe', 0, wx - 1, wy, 2, 0, { free: true });        // west: oxygen
+  run(w, 30);
+  const net = (x, y, z) => w.get(x, y, z).net;
+  ok(pump.status === 'work' || pump.status === 'blocked', `a ULV pump runs without power (status ${pump.status})`);
+  ok(net(wx, wy, 1).fluid === 'water', 'the pump filled its pipe with water');
+  ok((w.stats.crafted || 0) >= 2, `the electrolyzer split water (${w.stats.crafted || 0} crafts)`);
+  ok(net(wx + 1, wy, 2).fluid === 'hydrogen' && net(wx + 1, wy, 2).amt > 0, `hydrogen went into one empty pipe (${net(wx + 1, wy, 2).fluid})`);
+  ok(net(wx - 1, wy, 2).fluid === 'oxygen' && net(wx - 1, wy, 2).amt > 0, `oxygen went into the other (${net(wx - 1, wy, 2).fluid})`);
+  ok(net(wx + 1, wy, 2).amt <= net(wx + 1, wy, 2).cap + 1e-6, 'a network never holds more than its capacity');
+  w.place('pipe', 0, wx + 1, wy + 1, 2, 0, { free: true });
+  w.place('pipe', 0, wx - 1, wy + 1, 2, 0, { free: true });
+  const mix = w.canPlace('pipe', 0, wx, wy + 1, 2, 0);
+  ok(!mix.ok && /mix/.test(mix.reason), `a pipe joining hydrogen and oxygen is refused (${mix.reason})`);
+  // save and load keep every network's fluid and amount, and the machine's waiting output
+  run(w, 1);
+  w.syncFluids();
+  const h = net(wx + 1, wy, 2).amt, fo = { ...el.fout };
+  const { world: w2 } = World.deserialize(w.serialize());
+  w2.ensureFluidNets();
+  const n2 = w2.get(wx + 1, wy, 2).net;
+  ok(n2.fluid === 'hydrogen' && Math.abs(n2.amt - h) < 1, `save/load keeps the hydrogen network (${Math.round(h)} -> ${Math.round(n2.amt)} L)`);
+  ok(Object.keys(fo).every(k => Math.abs((w2.get(wx, wy, 2).fout[k] || 0) - fo[k]) < 1), 'save/load keeps fluid waiting in a machine');
+  // removing a pipe gives its share of the fluid back to storage
+  const share = (h * fcap(w.get(wx + 1, wy + 1, 2))) / net(wx + 1, wy, 2).cap;
+  w.remove(w.get(wx + 1, wy + 1, 2));
+  ok(Math.abs(w.count('hydrogen') - share) < 1, `removing a pipe refunds its share (${Math.round(w.count('hydrogen'))} L of ${Math.round(share)})`);
+  w.ensureFluidNets();
+  ok(Math.abs(net(wx + 1, wy, 2).amt - (h - share)) < 1, 'and the rest stays in the network');
+}
+
+// 9) Hub drain, buses and tanks
+{
+  const w = new World(13, false);
+  w.place('pipe', 0, 2, 0, 0, 0, { free: true });                // touches the Hub
+  w.place('pipe', 0, 0, -2, 3, 0, { free: true });               // touches the Hub on layer 4
+  w.ensureFluidNets();
+  Object.assign(w.get(2, 0, 0).net, { fluid: 'water', amt: 500 });
+  Object.assign(w.get(0, -2, 3).net, { fluid: 'crude_oil', amt: 300 });
+  run(w, 1);
+  ok(Math.abs(w.count('water') - 500) < 1e-6 && Math.abs(w.count('crude_oil') - 300) < 1e-6, `pipes touching the Hub drain into storage on any layer (${w.count('water')} water, ${w.count('crude_oil')} oil)`);
+  // export bus: water from storage into the pipes around it
+  w.give('water', 4500);
+  const eb = w.place('export_bus', 1, 10, 0, 0, 0, { free: true });
+  eb.item = 'water'; eb.energy = 1e5;
+  w.place('pipe', 0, 11, 0, 0, 0, { free: true });
+  w.place('pipe', 0, 12, 0, 0, 0, { free: true });
+  run(w, 1);
+  const en = w.get(11, 0, 0).net;
+  ok(en.fluid === 'water' && Math.abs(en.amt - 20 * busFluid(1)) < 1, `an LV export bus sends ${busFluid(1)} L of water a tick into pipes (${Math.round(en.amt)} L)`);
+  ok(Math.abs(w.count('water') - (5000 - en.amt)) < 1e-6, 'taking it out of storage');
+  // import bus: drains the pipes around it into storage
+  w.place('pipe', 0, 20, 0, 0, 0, { free: true });
+  const ib = w.place('import_bus', 1, 21, 0, 0, 0, { free: true });
+  ib.energy = 1e5;
+  w.ensureFluidNets();
+  Object.assign(w.get(20, 0, 0).net, { fluid: 'crude_oil', amt: 800 });
+  run(w, 1);
+  ok(Math.abs(w.count('crude_oil') - 1100) < 1e-6 && ib.energy < 1e5, `an import bus drains pipes into storage (${w.count('crude_oil')} oil)`);
+  // tanks hold far more than pipes and join the network
+  const tk = w.place('fluid_tank', 0, 30, 0, 0, 0, { free: true });
+  w.place('pipe', 0, 31, 0, 0, 0, { free: true });
+  w.ensureFluidNets();
+  ok(fcap(tk) === tankCap(0) && tk.net.cap === tankCap(0) + 1000, `a tank and a pipe form one ${tk.net.cap} L network`);
+  w.setNetFluid(tk, 'water');
+  ok(tk.net.fluid === 'water' && w.fluidsAround(32, 0, 0).join() === 'water', 'choosing a network fluid marks it for that fluid');
+}
+
+// 10) the electric blast furnace: a 3x3x3 structure of casings and coils, heat limits the recipes
+{
+  const w = new World(14, false);
+  ok(!w.canPlace('ebf', 1, 30, 30, LAYERS - 2, 0).ok, 'an electric blast furnace needs two layers above it');
+  const f = w.place('ebf', 1, 30, 30, 0, 0, { free: true });
+  step(w);
+  ok(!f.formed && f.status === 'nostruct', `without casings and coils the structure is incomplete (status ${f.status})`);
+  ok(!w.buildStructure(f, 1).ok, 'building the structure needs materials');
+  const cost = w.structureCost(f, 1);
+  ok(cost.steel_plate === 18 * 4 + 8 * 2 && cost.cupronickel_wire === 64, `structure cost ${JSON.stringify(cost)}`);
+  for (const [k, n] of Object.entries(cost)) w.give(k, n);
+  const res = w.buildStructure(f, 1);
+  ok(res.ok && res.placed === 26 && f.formed && f.heat === 1800, `building it places 26 blocks and forms an 1,800 K furnace (placed ${res.placed}, heat ${f.heat})`);
+  ok(w.count('steel_plate') === 0 && w.count('cupronickel_wire') === 0, 'paid from storage');
+  ok(w.get(29, 30, 1).kind === 'coil' && !w.get(28, 30, 1) && w.get(28, 30, 2).kind === 'casing' && w.get(27, 31, 0).kind === 'casing', 'coils ring the middle layer around an empty centre, casings below and above');
+  f.buf.iron_dust = 1; f.buf.oxygen = 1000; f.energy = 1e6;
+  run(w, 6);
+  ok(f.out.includes('steel_ingot'), 'the formed furnace makes steel from iron dust and oxygen');
+  const steel = RECIPES.find(r => r.m === 'ebf' && r.o.steel_ingot);
+  f.lock = steel.id;
+  const { world: w2 } = World.deserialize(w.serialize());
+  step(w2);
+  const f2 = w2.get(30, 30, 0);
+  ok(f2.formed && f2.heat === 1800 && f2.lock === steel.id, 'save/load keeps the furnace formed and its recipe lock');
+  // heat: nichrome needs 2,700 K
+  const g = w.place('ebf', 3, 50, 30, 0, 0, { free: true });
+  for (const [k, n] of Object.entries(w.structureCost(g, 1))) w.give(k, n);
+  w.buildStructure(g, 1);
+  g.buf.nichrome_dust = 1; g.energy = 1e7;
+  run(w, 1);
+  ok(g.formed && g.status === 'noheat', `nichrome (2,700 K) will not start with 1,800 K coils (status ${g.status})`);
+  for (const c of [...g.coils]) { w.remove(c, { refund: false }); w.place('coil', 3, c.x, c.y, c.z, 0, { free: true }); }
+  run(w, 1);
+  ok(g.heat === 3600 && g.status === 'work', `with nichrome coils (3,600 K) it runs (heat ${g.heat}, status ${g.status})`);
+  w.remove(w.get(28, 30, 2));
+  run(w, 0.1);
+  ok(!f.formed && f.status === 'nostruct', 'removing a casing breaks the structure');
+  // the primitive blast furnace needs no power
+  const p = w.place('blast_furnace', 0, 70, 30, 0, 0, { free: true });
+  p.buf.iron_ingot = 1; p.buf.coal = 2;
+  run(w, 9);
+  ok(p.out.includes('steel_ingot') && p.energy === 0, 'the primitive blast furnace makes steel without power');
+}
+
+// 11) loading a save from before fluids
+{
+  const W0 = new World(15, false);
+  const [wx, wy] = findRes(W0, 'water', [40, 40]);
+  const v2 = { v: 2, seed: 15, tick: 100, storage: { water: 3, iron_ingot: 5 }, seen: ['water', 'iron_ingot'], settings: {}, b: [
+    ['drill', 0, wx, wy, 0, 0, {}],
+    ['steam_turbine', 1, 60, 60, 0, 0, { buf: { water: 2, coal: 1 } }],
+    ['belt', 0, 61, 60, 0, 0, { items: [['water', 0.5, 0], ['iron_ingot', 0.2, 0]] }],
+    ['blast_furnace', 2, 90, 60, 0, 0, { rec: 5, prog: 3, lock: 7 }],
+    ['blast_furnace', 0, 68, 60, 0, 0, {}],
+    ['macerator', 1, 70, 60, 0, 0, { rec: 3, prog: 5 }],
+  ] };
+  const { world: m } = World.deserialize(JSON.stringify(v2));
+  ok(m.count('water') === 4000, `stored water becomes litres and water on belts goes back to storage (${m.count('water')} L)`);
+  ok(m.get(wx, wy, 0).type === 'fluid_pump', 'a drill on water becomes a pump');
+  ok(m.get(60, 60, 0).buf.water === 2000, 'water inside a machine becomes litres');
+  ok(m.get(61, 60, 0).items.length === 1 && m.get(61, 60, 0).items[0].it === 'iron_ingot', 'items stay on belts');
+  ok(m.get(90, 60, 0).type === 'ebf' && !m.get(90, 60, 0).rec && m.get(90, 60, 0).lock == null, 'an electric blast furnace becomes an EBF controller, dropping old recipe numbers');
+  ok(m.get(68, 60, 0).type === 'blast_furnace' && !m.get(70, 60, 0).rec, 'a ULV one stays a primitive blast furnace');
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall sim tests passed');
 process.exit(fails ? 1 : 0);

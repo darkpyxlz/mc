@@ -2,18 +2,24 @@
 // Grid x -> X, grid y -> Z, layer z -> Y (1 block per layer).
 import * as THREE from 'three';
 import { BT, TIER_COLORS, ITEMS } from './data.js';
-import { LAYERS, DIRS, D6, isPowerDevice, devCap } from './world.js';
+import { LAYERS, DIRS, D6, isPowerDevice, isFluidDevice, devCap, ebfCells } from './world.js';
 import { BELT_SPEED, SPACING, LIFT_TICKS } from './sim.js';
 import * as ART from './art.js';
 
 const SKY = '#eef1f5';
 const SUN_DIR = new THREE.Vector3(-0.55, 0.75, 0.5).normalize(); // from the south-west, so shadows fall where the camera sees them
-const BLOCK_KINDS = new Set(['machine', 'generator', 'drill', 'splitter', 'filter', 'trash', 'bus_in', 'bus_out', 'transformer', 'battery']);
-const LED_KINDS = new Set(['machine', 'generator', 'drill', 'bus_in', 'bus_out', 'battery']);
+const BLOCK_KINDS = new Set(['machine', 'generator', 'drill', 'pump', 'splitter', 'filter', 'trash', 'bus_in', 'bus_out', 'transformer', 'battery', 'casing', 'coil']);
+const LED_KINDS = new Set(['machine', 'generator', 'drill', 'pump', 'bus_in', 'bus_out', 'battery']);
+const isPipe = b => b && (b.kind === 'pipe' || b.kind === 'tank');
 const COL = s => new THREE.Color(s);
-const STATUS_COL = { work: COL('#2fd24f'), nopower: COL('#ff3030'), blocked: COL('#ffb81a'), full: COL('#ffb81a'), idle: COL('#9aa3ae'), over: COL('#e040ff'), off: COL('#5a6270') };
+const STATUS_COL = { work: COL('#2fd24f'), nopower: COL('#ff3030'), blocked: COL('#ffb81a'), full: COL('#ffb81a'), idle: COL('#9aa3ae'), over: COL('#e040ff'), off: COL('#5a6270'), nostruct: COL('#ff6a1a'), noheat: COL('#ff6a1a') };
+const HOT = new THREE.Color(1.5, 0.78, 0.42), WHITE3 = new THREE.Color(1, 1, 1);
+const STRUCT_COL = { casing: COL('#9fb4d0'), coil: COL('#f0a050'), bad: COL('#ff4a3a') };
 const TIER_COL = TIER_COLORS.map(COL);
 const CABLE_COL = TIER_COLORS.map(c => COL(c).multiplyScalar(0.86));
+const PIPE_COL = TIER_COLORS.map((c, t) => COL(ART.css(ART.hullColor(t))).lerp(COL('#ffffff'), 0.25));
+const FLUID_COL = new Map();
+const fluidCol = id => { let c = FLUID_COL.get(id); if (!c) { c = COL(ITEMS[id] ? ITEMS[id].color : '#3a78e0'); FLUID_COL.set(id, c); } return c; };
 const UP = new THREE.Vector3(0, 1, 0);
 const GOOD = COL('#8fbaff'), BAD = COL('#ff5a5a');
 const CHUNK_R = 7;
@@ -137,7 +143,10 @@ export class Renderer {
     const scene = this.scene = new THREE.Scene();
     scene.background = COL(SKY);
     scene.fog = new THREE.Fog(COL(SKY), 40, 120);
-    this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
+    this.persp = this.camera = new THREE.PerspectiveCamera(42, 1, 0.1, 600);
+    this.ortho = new THREE.OrthographicCamera(-1, 1, 1, -1, 1, 400);
+    this.ortho.up.set(0, 0, -1); // 2D view: north (-y on the grid) is up on screen
+    this.view2d = false;
     this.cam = { x: 0, z: 3, yaw: 0, pitch: 0.98, dist: 24, ty: 0 };
     this.layer = 0;
     this.time = 0;
@@ -170,6 +179,18 @@ export class Renderer {
     this.liftGeo = uvBox(0.86, 1, 0.86, LR, 3 * F, F);
     this.liftMats = [false, true].map(up => new THREE.MeshLambertMaterial({ map: tex(ART.liftAtlas(up)), alphaTest: 0.5, side: THREE.DoubleSide }));
     this.cableMat = new THREE.MeshLambertMaterial({ map: tex(ART.cableTex()) });
+    this.pipeMat = new THREE.MeshLambertMaterial({ map: tex(ART.pipeTex()) });
+    this.tankGeo = uvBox(0.92, 0.98, 0.92, LR, 3 * F, F);
+    this.tankMats = new Map();
+    this.fluidMat = new THREE.MeshLambertMaterial({ color: 0xffffff });
+    // see-through boxes showing where a blast furnace's casings and coils go
+    this.structMat = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 0.38, depthWrite: false });
+    this.structMesh = new THREE.InstancedMesh(new THREE.BoxGeometry(0.94, 0.94, 0.94), this.structMat, 32);
+    this.structMesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(32 * 3).fill(1), 3);
+    this.structMesh.count = 0;
+    this.structMesh.frustumCulled = false;
+    this.structMesh.renderOrder = 4;
+    scene.add(this.structMesh);
     this.unitBox = new THREE.BoxGeometry(1, 1, 1);
     this.ledGeo = new THREE.BoxGeometry(0.14, 0.05, 0.14);
     this.ledMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
@@ -239,44 +260,70 @@ export class Renderer {
   resize() {
     const w = this.canvas.clientWidth, h = this.canvas.clientHeight;
     this.r.setSize(w, h, false);
-    this.camera.aspect = w / Math.max(1, h);
-    this.camera.updateProjectionMatrix();
+    this.persp.aspect = w / Math.max(1, h);
+    this.persp.updateProjectionMatrix();
+    this.orthoKey = null;
+  }
+  // 2D mode: the same world seen straight down with no perspective, north always up
+  setView2D(on) {
+    this.view2d = !!on;
+    this.camera = this.view2d ? this.ortho : this.persp;
+    this.orthoKey = null;
+    this.setShadows(this.shadowsOn);
   }
 
   // ------------------------------------------------------------ camera
   pan(dx, dz) { // in camera-relative world units
-    const s = Math.sin(this.cam.yaw), c = Math.cos(this.cam.yaw);
+    const yaw = this.view2d ? 0 : this.cam.yaw, s = Math.sin(yaw), c = Math.cos(yaw);
     this.cam.x += dx * c + dz * s;
     this.cam.z += -dx * s + dz * c;
   }
+  orthoHalf() { return this.cam.dist * 0.5; }
   panPixels(px, py) {
     const h = this.canvas.clientHeight || 1;
-    const k = (2 * this.cam.dist * Math.tan((this.camera.fov * Math.PI) / 360)) / h;
+    if (this.view2d) { const k = (2 * this.orthoHalf()) / h; this.pan(-px * k, -py * k); return; }
+    const k = (2 * this.cam.dist * Math.tan((this.persp.fov * Math.PI) / 360)) / h;
     this.pan(-px * k, -py * k / Math.sin(this.cam.pitch));
   }
   zoom(f) { this.cam.dist = Math.max(6, Math.min(70, this.cam.dist * f)); }
-  orbit(dy, dp) { this.cam.yaw += dy; this.cam.pitch = Math.max(0.42, Math.min(1.5, this.cam.pitch + dp)); }
+  orbit(dy, dp) { if (this.view2d) return; this.cam.yaw += dy; this.cam.pitch = Math.max(0.42, Math.min(1.5, this.cam.pitch + dp)); }
   updateCamera(dt) {
     const c = this.cam;
     c.ty += (this.layer - c.ty) * Math.min(1, dt * 8);
-    const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
-    this.camera.position.set(c.x + Math.sin(c.yaw) * cp * c.dist, c.ty + sp * c.dist, c.z + Math.cos(c.yaw) * cp * c.dist);
-    this.camera.lookAt(c.x, c.ty, c.z);
-    const far = Math.min(c.dist * 3.2 + 30, CHUNK_R * 16 + 8);
-    this.scene.fog.far = far;
-    this.scene.fog.near = Math.min(c.dist * 1.3, far * 0.6);
+    let fwd = c.dist * 0.35, yaw = c.yaw;
+    if (this.view2d) {
+      const half = this.orthoHalf(), asp = this.persp.aspect, o = this.ortho, k = half + ':' + asp;
+      if (this.orthoKey !== k) {
+        this.orthoKey = k;
+        Object.assign(o, { left: -half * asp, right: half * asp, top: half, bottom: -half });
+        o.updateProjectionMatrix();
+      }
+      o.position.set(c.x, c.ty + 200, c.z);
+      o.lookAt(c.x, c.ty, c.z);
+      this.scene.fog.near = 1e4; this.scene.fog.far = 2e4; // no haze when looking straight down
+      fwd = 0; yaw = 0;
+    } else {
+      const cp = Math.cos(c.pitch), sp = Math.sin(c.pitch);
+      this.camera.position.set(c.x + Math.sin(c.yaw) * cp * c.dist, c.ty + sp * c.dist, c.z + Math.cos(c.yaw) * cp * c.dist);
+      this.camera.lookAt(c.x, c.ty, c.z);
+      const far = Math.min(c.dist * 3.2 + 30, CHUNK_R * 16 + 8);
+      this.scene.fog.far = far;
+      this.scene.fog.near = Math.min(c.dist * 1.3, far * 0.6);
+    }
     // the shadow map covers the area around the view centre, shifted toward the far side of the screen
     const sh = this.sun.shadow, S = Math.ceil(Math.min(90, c.dist * 1.15 + 8));
     if (sh.camera.right !== S) {
       Object.assign(sh.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 260 });
       sh.camera.updateProjectionMatrix();
     }
-    const fwd = c.dist * 0.35, step = (2 * S) / sh.mapSize.x;
-    const tx = Math.round((c.x - Math.sin(c.yaw) * fwd) / step) * step, tz = Math.round((c.z - Math.cos(c.yaw) * fwd) / step) * step;
+    const step = (2 * S) / sh.mapSize.x;
+    const tx = Math.round((c.x - Math.sin(yaw) * fwd) / step) * step, tz = Math.round((c.z - Math.cos(yaw) * fwd) / step) * step;
     this.sun.target.position.set(tx, 0, tz);
     this.sun.position.set(tx, 0, tz).addScaledVector(SUN_DIR, 120);
   }
-  setShadows(on) { this.sun.castShadow = !!on; }
+  // shadows are left out in the 2D view: seen from straight above, the shadow of something on a higher layer
+  // lands beside it on the ground, which only confuses
+  setShadows(on) { this.shadowsOn = on !== false; this.sun.castShadow = this.shadowsOn && !this.view2d; }
 
   // ------------------------------------------------------------ picking
   ray(clientX, clientY) {
@@ -317,6 +364,7 @@ export class Renderer {
       case 'hub': case 'lift': return 1;
       case 'belt': return 0.14;
       case 'cable': return 0.66;
+      case 'pipe': return 0.7;
       default: return ART.blockHeight(b.type);
     }
   }
@@ -368,6 +416,10 @@ export class Renderer {
     if (!this.geos.has(k)) this.geos.set(k, uvBox(1, h, 1, [[2 * F, 0, F, F], side, [F, 0, F, F], [3 * F, 0, F, F], side, side], 4 * F, F, h));
     return this.geos.get(k);
   }
+  tankMat(t) {
+    if (!this.tankMats.has(t)) this.tankMats.set(t, new THREE.MeshLambertMaterial({ map: tex(ART.tankAtlas(t)), alphaTest: 0.5, side: THREE.DoubleSide }));
+    return this.tankMats.get(t);
+  }
   blockTexture(type, tier) {
     const k = type + '|' + tier;
     if (!this.mats.has(k)) this.mats.set(k, new THREE.MeshLambertMaterial({ map: tex(ART.blockAtlas(type, tier), { mip: true }) }));
@@ -394,7 +446,7 @@ export class Renderer {
     const w = this.w, L = this.layer;
     this.builtRev = w.rev; this.builtLayer = L;
     for (const e of this.inst.values()) e.used = false;
-    const groups = new Map(), belts = [], lifts = [[], []], cables = [], leds = [], routers = [], liftList = [];
+    const groups = new Map(), belts = [], lifts = [[], []], cables = [], leds = [], routers = [], liftList = [], pipes = [], tanks = [];
     for (const b of w.buildings) {
       if (b.kind === 'hub') continue;
       if (b.kind === 'lift') {
@@ -406,6 +458,8 @@ export class Renderer {
       if (b.z > L) continue;
       if (b.kind === 'belt') belts.push(b);
       else if (b.kind === 'cable') cables.push(b);
+      else if (b.kind === 'pipe') pipes.push(b);
+      else if (b.kind === 'tank') tanks.push(b);
       else if (BLOCK_KINDS.has(b.kind)) {
         const k = b.type + '|' + b.tier;
         if (!groups.has(k)) groups.set(k, []);
@@ -420,12 +474,50 @@ export class Renderer {
       mesh.setMatrixAt(i, m4.compose(pos, q, scl));
     };
     const fin = (mesh, n) => { mesh.count = n; mesh.instanceMatrix.needsUpdate = true; if (mesh.instanceColor) mesh.instanceColor.needsUpdate = true; };
+    const coils = [];
     for (const [k, list] of groups) {
       const [type, tier] = k.split('|');
-      const h = ART.blockHeight(type);
-      const mesh = this.getInst('b:' + k, this.blockGeo(h), this.blockTexture(type, +tier), list.length);
+      const h = ART.blockHeight(type), isCoil = BT[type].kind === 'coil';
+      const mesh = this.getInst('b:' + k, this.blockGeo(h), this.blockTexture(type, +tier), list.length, isCoil);
       list.forEach((b, i) => setM(mesh, i, b.x, b.z + h / 2, b.y, b.dir));
       fin(mesh, list.length);
+      if (isCoil) coils.push([mesh, list]);
+    }
+    {
+      // pipes: a node coloured by the fluid inside, and arms in the pipe's metal to every pipe, tank or fluid machine around it
+      let arms = 0;
+      const conn = [];
+      for (const c of pipes) {
+        const list = [];
+        for (const [dx, dy, dz] of D6) {
+          const n = w.get(c.x + dx, c.y + dy, c.z + dz);
+          if (n && (isPipe(n) || isFluidDevice(n))) list.push([dx, dy, dz]);
+        }
+        conn.push(list);
+        arms += list.length;
+      }
+      const nodes = this.getInst('pnode', this.unitBox, this.pipeMat, pipes.length, true);
+      const armM = this.getInst('parm', this.unitBox, this.pipeMat, arms, true);
+      let a = 0;
+      pipes.forEach((c, i) => {
+        setM(nodes, i, c.x, c.z + 0.5, c.y, 0, 0.42, 0.42, 0.42);
+        for (const [dx, dy, dz] of conn[i]) {
+          setM(armM, a, c.x + dx * 0.35, c.z + 0.5 + dz * 0.35, c.y + dy * 0.35, 0, dx ? 0.3 : 0.28, dz ? 0.3 : 0.28, dy ? 0.3 : 0.28);
+          armM.setColorAt(a++, PIPE_COL[c.tier]);
+        }
+      });
+      fin(nodes, pipes.length); fin(armM, arms);
+      this.pipeNodes = nodes;
+      // tanks: a glass case per tier, with a fluid column inside that rises and falls
+      const byTier = new Map();
+      for (const t of tanks) { if (!byTier.has(t.tier)) byTier.set(t.tier, []); byTier.get(t.tier).push(t); }
+      for (const [t, list] of byTier) {
+        const mesh = this.getInst('tank' + t, this.tankGeo, this.tankMat(t), list.length);
+        list.forEach((b, i) => setM(mesh, i, b.x, b.z + 0.49, b.y, b.dir));
+        fin(mesh, list.length);
+      }
+      this.tankFluid = this.getInst('tankfluid', this.unitBox, this.fluidMat, tanks.length, true);
+      this.tankFluid.count = tanks.length;
     }
     {
       const mesh = this.getInst('belts', this.beltGeo, this.beltMats, belts.length);
@@ -470,7 +562,8 @@ export class Renderer {
       this.ledMesh = mesh;
     }
     for (const e of this.inst.values()) if (!e.used) e.mesh.count = 0;
-    this.vis = { belts, lifts: liftList, routers, leds };
+    this.vis = { belts, lifts: liftList, routers, leds, pipes, tanks, coils };
+    this.updateFluids(true);
     this.updateHub();
   }
   updateHub() {
@@ -493,8 +586,68 @@ export class Renderer {
   }
 
   // ------------------------------------------------------------ per-frame dynamic content
+  updateFluids(force = false) {
+    this.fluidT = (this.fluidT || 0) + 1;
+    if (!force && this.fluidT % 4) return; // fluids change slowly: every fourth frame is enough
+    const { pipes, tanks } = this.vis, nodes = this.pipeNodes, tf = this.tankFluid;
+    const net = b => b.net || { fluid: b.fl, amt: b.amt || 0, cap: 1 };
+    if (nodes && pipes) {
+      // a network keeps its fluid's colour while empty, just paler, so pipes do not flicker as machines drain them
+      const c = this._fc || (this._fc = new THREE.Color());
+      pipes.forEach((p, i) => {
+        const n = net(p);
+        if (!n.fluid) { nodes.setColorAt(i, PIPE_COL[p.tier]); return; }
+        c.copy(fluidCol(n.fluid));
+        if (n.amt <= 1) c.lerp(PIPE_COL[p.tier], 0.55);
+        nodes.setColorAt(i, c);
+      });
+      if (nodes.instanceColor) nodes.instanceColor.needsUpdate = true;
+    }
+    if (tf && tanks) {
+      const m4 = this._m4 || (this._m4 = new THREE.Matrix4()), pos = new THREE.Vector3(), scl = new THREE.Vector3(), q = new THREE.Quaternion();
+      tanks.forEach((t, i) => {
+        const n = net(t), f = n.fluid && n.cap > 0 ? Math.max(0, Math.min(1, n.amt / n.cap)) : 0, h = Math.max(0.001, f * 0.9);
+        pos.set(t.x, t.z + 0.03 + h / 2, t.y); scl.set(0.82, h, 0.82);
+        tf.setMatrixAt(i, m4.compose(pos, q, scl));
+        tf.setColorAt(i, n.fluid ? fluidCol(n.fluid) : WHITE3);
+      });
+      tf.instanceMatrix.needsUpdate = true;
+      if (tf.instanceColor) tf.instanceColor.needsUpdate = true;
+    }
+  }
+  // translucent boxes where a blast furnace still needs casings (blue-grey) and coils (orange); red where something is in the way
+  setStructure(cells) {
+    const m = this.structMesh;
+    if (!cells || !cells.length) { m.count = 0; return; }
+    const m4 = new THREE.Matrix4(), pos = new THREE.Vector3(), scl = new THREE.Vector3(1, 1, 1), q = new THREE.Quaternion();
+    let n = 0;
+    for (const c of cells) {
+      if (n >= 32) break;
+      m.setMatrixAt(n, m4.compose(pos.set(c.x, c.z + 0.5, c.y), q, scl));
+      m.setColorAt(n++, STRUCT_COL[c.state] || STRUCT_COL.casing);
+    }
+    m.count = n;
+    m.instanceMatrix.needsUpdate = true;
+    m.instanceColor.needsUpdate = true;
+  }
+  // cells of a blast furnace that still need a block, or hold the wrong one
+  structureCells(b) {
+    const out = [];
+    for (const c of ebfCells(b)) {
+      if (c.z >= LAYERS) { out.push({ ...c, state: 'bad' }); continue; }
+      const o = this.w.get(c.x, c.y, c.z);
+      if (c.part === 'empty') { if (o) out.push({ ...c, state: 'bad' }); continue; }
+      if (!o) out.push({ ...c, state: c.part });
+      else if (o.kind !== c.part && o !== b) out.push({ ...c, state: 'bad' });
+    }
+    return out;
+  }
   updateLeds() {
     const mesh = this.ledMesh;
+    if (this.vis.coils) for (const [cm, list] of this.vis.coils) {
+      list.forEach((c, i) => cm.setColorAt(i, c.owner && c.owner.status === 'work' ? HOT : WHITE3));
+      if (cm.instanceColor) cm.instanceColor.needsUpdate = true;
+    }
     if (!mesh) return;
     const blink = Math.floor(this.time * 3) % 2 === 0;
     const tmp = this._tc || (this._tc = new THREE.Color());
@@ -574,6 +727,8 @@ export class Renderer {
       if (b.status !== 'work' || (b.x - c.x) ** 2 + (b.y - c.z) ** 2 > R2) continue;
       if (b.kind === 'generator' && Math.random() < 0.35) {
         this.spawn(b.x + 0.15, b.z + 1.05, b.y + 0.15, { spread: 0.3, v: 0.15, vy: 0.5, vyr: 0.3, life: 2.4, size: 0.22, grow: 0.5, c0: [0.58, 0.6, 0.64], c1: [0.76, 0.78, 0.82], a: 0.65 });
+      } else if (b.type === 'ebf' && Math.random() < 0.3) {
+        this.spawn(b.x + DIRS[b.dir][0] * -2, Math.min(b.z + 3, this.layer + 1) + 0.05, b.y + DIRS[b.dir][1] * -2, { spread: 0.8, v: 0.2, vy: 0.7, vyr: 0.4, life: 2.6, size: 0.3, grow: 0.7, c0: [0.62, 0.6, 0.6], c1: [0.8, 0.8, 0.82], a: 0.6 });
       } else if (b.kind === 'drill' && Math.random() < 0.25) {
         const res = this.w.resourceAt(b.x, b.y);
         const col = res ? ART.rgb(ITEMS[res].color).map(v => v / 255) : [0.6, 0.5, 0.4];
@@ -640,6 +795,12 @@ export class Renderer {
     } else if (d.kind === 'cable') {
       o = new THREE.Mesh(this.unitBox, new THREE.MeshLambertMaterial({ map: this.cableMat.map, color: TIER_COL[tier], transparent: true, opacity: 0.75, depthWrite: false }));
       o.scale.set(0.3, 0.3, 0.3); o.userData.y = 0.5;
+    } else if (d.kind === 'pipe') {
+      o = new THREE.Mesh(this.unitBox, new THREE.MeshLambertMaterial({ map: this.pipeMat.map, transparent: true, opacity: 0.75, depthWrite: false }));
+      o.scale.set(0.42, 0.42, 0.42); o.userData.y = 0.5;
+    } else if (d.kind === 'tank') {
+      o = new THREE.Mesh(this.tankGeo, new THREE.MeshLambertMaterial({ map: this.tankMat(tier).map, transparent: true, opacity: 0.7, alphaTest: 0.5, depthWrite: false, side: THREE.DoubleSide }));
+      o.userData.y = 0.49;
     } else {
       const h = ART.blockHeight(type);
       o = new THREE.Mesh(this.blockGeo(h), gm(this.blockTexture(type, tier).map));
@@ -658,7 +819,7 @@ export class Renderer {
     g.visible = true;
     g.position.set(cell.x, this.layer + g.userData.y, cell.y);
     g.rotation.y = (-tool.dir * Math.PI) / 2;
-    const col = BT[tool.type].kind === 'cable' && ok ? TIER_COL[tool.tier] : ok ? GOOD : BAD;
+    const k = BT[tool.type].kind, col = k === 'cable' && ok ? TIER_COL[tool.tier] : k === 'pipe' && ok ? PIPE_COL[tool.tier] : ok ? GOOD : BAD;
     g.traverse(m => { if (m.material) for (const mm of [].concat(m.material)) mm.color.copy(col); });
   }
 
@@ -670,6 +831,7 @@ export class Renderer {
     if (this.w.rev !== this.builtRev || this.layer !== this.builtLayer) this.rebuild();
     this.beltTopTex.offset.x = -((this.time * BELT_SPEED * 20) % 1);
     this.updateLeds();
+    this.updateFluids();
     this.updateItems(alpha);
     this.ambientFx(dt);
     this.updateParticles(dt);

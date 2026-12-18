@@ -6,8 +6,8 @@ import { Renderer } from './render.js';
 import { UI, esc } from './ui.js';
 
 const SAVE_KEY = 'gregfactory3d_v2';
-const CLICKABLE = new Set(['machine', 'generator', 'drill', 'filter', 'bus_out', 'bus_in', 'transformer', 'battery']);
-const G = (window.GF = { w: null, r: null, ui: null, tool: null, cat: 'logistics', tierOf: {}, sound: true, shadows: true, lastDir: 0, hover: null, paused: false });
+const CLICKABLE = new Set(['machine', 'generator', 'drill', 'pump', 'filter', 'bus_out', 'bus_in', 'transformer', 'battery', 'pipe', 'tank']);
+const G = (window.GF = { w: null, r: null, ui: null, tool: null, cat: 'logistics', tierOf: {}, sound: true, shadows: true, view2d: false, lastDir: 0, hover: null, paused: false });
 
 // ------------------------------------------------------------ game-state helpers used by the UI
 G.tierFor = type => { const [a, b] = tierRange(type); return Math.max(a, Math.min(b, G.tierOf[type] ?? a)); };
@@ -39,6 +39,7 @@ G.setTier = t => {
 G.setCat = id => { G.cat = id; G.ui.renderAll(); };
 G.setLayer = L => { G.r.setLayer(L); G.ui.renderLayers(); G.ui.renderToolInfo(); };
 G.setShadows = on => { G.shadows = !!on; G.r.setShadows(G.shadows); };
+G.setView2D = on => { G.view2d = !!on; G.r.setView2D(G.view2d); if (G.ui) G.ui.renderLayers(); };
 G.removeBuilding = b => {
   if (!b || b.kind === 'hub' || !G.w.buildings.has(b)) return;
   G.w.remove(b, { refund: true });
@@ -50,7 +51,7 @@ G.removeBuilding = b => {
 // ------------------------------------------------------------ saving
 G.save = () => {
   try {
-    localStorage.setItem(SAVE_KEY, G.w.serialize({ cam: G.r.cam, layer: G.r.layer, tierOf: G.tierOf, sound: G.sound, shadows: G.shadows, cat: G.cat }));
+    localStorage.setItem(SAVE_KEY, G.w.serialize({ cam: G.r.cam, layer: G.r.layer, tierOf: G.tierOf, sound: G.sound, shadows: G.shadows, cat: G.cat, view2d: G.view2d }));
     return true;
   } catch (e) { console.warn('save failed', e); return false; }
 };
@@ -60,6 +61,7 @@ function applyExtra(e) {
   G.tierOf = e.tierOf || {};
   if (e.sound != null) G.sound = e.sound;
   if (e.shadows != null) G.setShadows(e.shadows);
+  if (e.view2d != null) G.setView2D(e.view2d);
   if (e.cat && CATEGORIES.some(c => c.id === e.cat)) G.cat = e.cat;
 }
 function setWorld(w) { G.w = w; G.r.setWorld(w); G.tool = null; }
@@ -189,6 +191,10 @@ function clickSelect(x, y) {
   if (!b) return;
   if (b.kind === 'hub') G.ui.open('storage');
   else if (CLICKABLE.has(b.kind)) G.ui.open('machine', b);
+  else if (b.kind === 'coil' || b.kind === 'casing') {
+    if (b.owner && G.w.buildings.has(b.owner)) G.ui.open('machine', b.owner);
+    else G.ui.toast('This block is not part of an Electric Blast Furnace yet.');
+  }
 }
 
 function bindInput(canvas) {
@@ -256,6 +262,7 @@ function bindInput(canvas) {
       case 'KeyC': G.ui.toggle('codex'); break;
       case 'KeyG': G.ui.toggle('guide'); break;
       case 'KeyH': Object.assign(G.r.cam, { x: 0, z: 2 }); break;
+      case 'KeyV': G.setView2D(!G.view2d); break;
       case 'Delete': case 'KeyX': if (G.hover) deleteAt(G.hover.x, G.hover.y); break;
       case 'Escape':
         if (G.ui.panel) G.ui.close();
@@ -295,6 +302,12 @@ function updateHover(now) {
     G.r.setGhost(null);
     G.r.setHover(cell, d && d.mode === 'delete' ? 'delete' : cell ? 'select' : null);
   }
+  // blast furnace outlines: where the structure of the furnace being placed, opened or hovered still needs blocks
+  let fb = null;
+  if (t && BT[t.type].multi && cell && (!d || d.mode === 'place')) fb = { x: cell.x, y: cell.y, z: G.r.layer, dir: t.dir };
+  else if (G.ui.panel === 'machine' && G.ui.sel && BT[G.ui.sel.type].multi) fb = G.ui.sel;
+  else if (!t && cell) { const h = G.w.get(cell.x, cell.y, G.r.layer); if (h && BT[h.type].multi) fb = h; else if (h && h.owner) fb = h.owner; }
+  G.r.setStructure(fb ? G.r.structureCells(fb) : null);
   // world tooltip, throttled
   const same = cell && input.tipCell && cell.x === input.tipCell.x && cell.y === input.tipCell.y;
   if (!same || now - input.tipT > 150) {

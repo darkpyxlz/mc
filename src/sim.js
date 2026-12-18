@@ -1,5 +1,5 @@
-// Simulation tick: logistics, machines, power networks. Pure logic.
-import { BT, BY_MACHINE, RECIPES, V, TIER_IDS, ITEMS } from './data.js';
+// Simulation tick: logistics, fluids, machines, multiblocks, power networks. Pure logic.
+import { BT, BY_MACHINE, RECIPES, V, TIER_IDS, ITEMS, isFluid } from './data.js';
 import { DIRS, D6, LAYERS, opp, isPowerDevice, devCap, inRate, trRate, trIn, trOut, setRecipe } from './world.js';
 
 export const TPS = 20;
@@ -11,7 +11,11 @@ const OUT_MAX = 8;
 export const drillTicks = t => Math.max(1, Math.round(30 / 2 ** t));
 export const drillEut = t => (t >= 1 ? V[t] / 8 : 0);
 export const busInterval = t => Math.max(1, Math.round(20 / 2 ** (t - 1)));
-export const busCost = t => V[t] * 2;
+export const busCost = t => V[t] * 2;           // EU per item, or per 1000 L of fluid
+export const busFluid = t => 50 * 2 ** (t - 1);  // L per tick an export bus can send
+export const pumpRate = t => 1000 / drillTicks(t); // L per tick: a pump fills a bucket as fast as a drill mines an item
+const PUMP_BUF = 2000;
+const FOUT_MAX = 16000;
 
 const candCache = new Map();
 export function candidates(type, tier) {
@@ -23,6 +27,55 @@ export function candidates(type, tier) {
 export function recipeList(b) {
   if (b.lock != null && RECIPES[b.lock]) return [RECIPES[b.lock]];
   return candidates(b.type, b.tier);
+}
+// fluids a machine takes in, with how much it keeps on hand of each
+const needCache = new Map();
+export function fluidNeeds(b) {
+  const k = b.type + '|' + b.tier + '|' + b.lock;
+  let n = needCache.get(k);
+  if (!n) {
+    const m = new Map();
+    for (const r of recipeList(b)) for (const [id, a] of Object.entries(r.i)) if (isFluid(id)) m.set(id, Math.max(m.get(id) || 0, a * 2));
+    n = [...m];
+    needCache.set(k, n);
+  }
+  return n;
+}
+
+// ------------------------------------------------------------ fluid transfer
+// push into the networks around b that hold this fluid; if none does, the first empty one takes it on
+// (only one, so a machine with two fluid outputs fills two different pipes)
+export function fluidPush(b, id, amt) {
+  if (!b.links || !b.links.length) return 0;
+  let left = amt, has = false;
+  for (const l of b.links) {
+    const n = l.net;
+    if (n.fluid !== id) continue;
+    has = true;
+    const mv = Math.min(left, l.rate, n.cap - n.amt);
+    if (mv > 0) { n.amt += mv; left -= mv; if (left <= 1e-9) break; }
+  }
+  if (!has) for (const l of b.links) {
+    const n = l.net;
+    if (n.fluid !== null) continue;
+    n.fluid = id;
+    const mv = Math.min(left, l.rate, n.cap);
+    n.amt += mv; left -= mv;
+    break;
+  }
+  return amt - left;
+}
+export function fluidPull(b, id, want) {
+  let got = 0;
+  if (!b.links) return 0;
+  for (const l of b.links) {
+    const n = l.net;
+    if (n.fluid !== id || n.amt <= 0) continue;
+    const mv = Math.min(want - got, l.rate, n.amt);
+    n.amt -= mv; got += mv;
+    if (got >= want - 1e-9) break;
+  }
+  return got;
 }
 
 // ------------------------------------------------------------ item transfer
@@ -40,6 +93,7 @@ export function accepts(w, t, item, fromDir, z) {
     case 'splitter': case 'filter': return fromDir === t.dir && !t.held;
     case 'bus_in': return t.energy >= busCost(t.tier);
     case 'machine': case 'generator': {
+      if (isFluid(item)) return false;
       let cap = 0;
       for (const r of recipeList(t)) {
         if (r.i[item]) cap = Math.max(cap, r.i[item] * 2);
@@ -80,8 +134,11 @@ export function step(w) {
   w.tick++;
   const L = w.getLists();
   if (w.powerDirty) buildNetworks(w, L);
+  if (w.fluidDirty) w.buildFluidNets();
+  if (w.structRev !== w.rev) w.checkStructures();
   powerTick(w);
   for (const b of L.machines) if (w.buildings.has(b)) machineTick(w, b);
+  hubFluids(w);
   for (const b of L.routers) routerTick(w, b);
   for (const b of L.lifts) liftTick(w, b);
   for (const b of L.belts) beltTick(w, b);
@@ -122,21 +179,44 @@ function routerTick(w, b) {
   }
 }
 
+// pipes touching the Hub drain into its storage
+function hubFluids(w) {
+  for (const l of w.hubLinks) {
+    const n = l.net;
+    if (!n.fluid || n.amt <= 0) continue;
+    const mv = Math.min(l.rate, n.amt);
+    n.amt -= mv;
+    w.give(n.fluid, mv);
+  }
+}
+
 function machineTick(w, b) {
   switch (b.kind) {
     case 'drill': return drillTick(w, b);
+    case 'pump': return pumpTick(w, b);
     case 'bus_out': return exportTick(w, b);
-    case 'bus_in': b.status = b.energy >= busCost(b.tier) ? 'work' : 'nopower'; return;
+    case 'bus_in': return importTick(w, b);
   }
   // output first
   for (let n = 0; n < 2 && b.out.length; n++) {
     if (push(w, b.x, b.y, b.z, b.dir, b.out[0])) b.out.shift(); else break;
   }
+  if (b.links && b.links.length) {
+    for (const k in b.fout) { b.fout[k] -= fluidPush(b, k, b.fout[k]); if (b.fout[k] <= 1e-6) delete b.fout[k]; }
+    for (const [k, cap] of fluidNeeds(b)) {
+      const have = b.buf[k] || 0;
+      if (have < cap) { const g = fluidPull(b, k, cap - have); if (g > 0) b.buf[k] = have + g; }
+    }
+  }
+  if (BT[b.type].multi && !b.formed) { b.status = 'nostruct'; return; }
   if (!b.rec) {
     if (b.out.length >= OUT_MAX) { b.status = 'blocked'; return; }
-    if (!tryStart(b)) { b.status = 'idle'; return; }
+    for (const k in b.fout) if (b.fout[k] >= FOUT_MAX) { b.status = 'blocked'; return; }
+    const st = tryStart(b);
+    if (st !== true) { b.status = st || 'idle'; return; }
   }
   const r = b.rec;
+  if (r.heat && r.heat > (b.heat || 0)) { b.status = 'noheat'; return; }
   if (r.eut >= 0) {
     if (b.energy >= b.eutEff) { b.energy -= b.eutEff; b.prog++; b.status = 'work'; }
     else { b.status = 'nopower'; return; }
@@ -146,30 +226,36 @@ function machineTick(w, b) {
     else { b.status = 'full'; return; }
   }
   if (b.prog >= b.ticksEff) {
-    for (const [k, n] of Object.entries(r.o)) for (let i = 0; i < n; i++) b.out.push(k);
+    for (const [k, n] of Object.entries(r.o)) {
+      if (isFluid(k)) b.fout[k] = (b.fout[k] || 0) + n;
+      else for (let i = 0; i < n; i++) b.out.push(k);
+    }
     b.rec = null;
     b.prog = 0;
     if (r.eut >= 0) w.stats.crafted = (w.stats.crafted || 0) + 1;
   }
 }
 
+// start the first recipe whose inputs are all here; returns true, 'noheat' or false
 function tryStart(b) {
+  let hot = false;
   for (const r of recipeList(b)) {
     let ok = true;
-    for (const k in r.i) if ((b.buf[k] || 0) < r.i[k]) { ok = false; break; }
+    for (const k in r.i) if ((b.buf[k] || 0) < r.i[k] - 1e-6) { ok = false; break; }
     if (ok && r.c) for (const k in r.c) if ((b.buf[k] || 0) < r.c[k]) { ok = false; break; }
     if (!ok) continue;
-    for (const k in r.i) { b.buf[k] -= r.i[k]; if (!b.buf[k]) delete b.buf[k]; }
+    if (r.heat && r.heat > (b.heat || 0)) { hot = true; continue; }
+    for (const k in r.i) { b.buf[k] -= r.i[k]; if (b.buf[k] <= 1e-6) delete b.buf[k]; }
     setRecipe(b, r);
     return true;
   }
-  return false;
+  return hot ? 'noheat' : false;
 }
 
 function drillTick(w, b) {
   if (b.out.length && push(w, b.x, b.y, b.z, b.dir, b.out[0])) b.out.shift();
   const res = w.resourceAt(b.x, b.y);
-  if (!res || b.z !== 0) { b.status = 'idle'; return; }
+  if (!res || b.z !== 0 || isFluid(res)) { b.status = 'idle'; return; }
   if (b.out.length >= 2) { b.status = 'blocked'; return; }
   if (b.tier >= 1) {
     const need = drillEut(b.tier);
@@ -180,9 +266,52 @@ function drillTick(w, b) {
   if (++b.prog >= drillTicks(b.tier)) { b.prog = 0; b.out.push(res); }
 }
 
+function pumpTick(w, b) {
+  const res = w.resourceAt(b.x, b.y);
+  const ok = res && b.z === 0 && isFluid(res);
+  if (ok && b.fbuf > 0) b.fbuf -= fluidPush(b, res, b.fbuf);
+  if (!ok) { b.status = 'idle'; return; }
+  const per = pumpRate(b.tier);
+  if (b.fbuf + per > PUMP_BUF) { b.status = 'blocked'; return; }
+  if (b.tier >= 1) {
+    const need = drillEut(b.tier);
+    if (b.energy < need) { b.status = 'nopower'; return; }
+    b.energy -= need;
+  }
+  b.fbuf += per;
+  b.status = 'work';
+}
+
+// import bus: items that enter it, and fluid from the pipes around it, go to Hub storage
+function importTick(w, b) {
+  b.status = b.energy >= busCost(b.tier) ? 'work' : 'nopower';
+  if (!b.links || !b.links.length) return;
+  const per = busCost(b.tier) / 1000;
+  for (const l of b.links) {
+    const n = l.net;
+    if (!n.fluid || n.amt <= 0) continue;
+    const mv = Math.min(l.rate, n.amt, b.energy / per);
+    if (mv <= 0) { b.status = 'nopower'; continue; }
+    n.amt -= mv; b.energy -= mv * per;
+    w.give(n.fluid, mv);
+  }
+}
+
 function exportTick(w, b) {
   if (!b.item) { b.status = 'idle'; return; }
   const cost = busCost(b.tier);
+  if (isFluid(b.item)) {
+    const have = w.storage[b.item] || 0;
+    if (have <= 0) { b.status = 'idle'; return; }
+    if (!b.links || !b.links.length) { b.status = 'blocked'; return; }
+    const want = Math.min(have, busFluid(b.tier), (b.energy * 1000) / cost);
+    if (want <= 0) { b.status = 'nopower'; return; }
+    const m = fluidPush(b, b.item, want);
+    w.storage[b.item] = have - m;
+    b.energy -= (m * cost) / 1000;
+    b.status = m > 0 ? 'work' : 'blocked';
+    return;
+  }
   if (b.energy < cost) { b.status = 'nopower'; return; }
   if ((w.storage[b.item] || 0) <= 0) { b.status = 'idle'; return; }
   b.status = 'work';
