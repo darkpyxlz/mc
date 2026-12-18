@@ -23,6 +23,10 @@ Play: https://darkpyxlz.github.io/mc/
 - **Codex.** For every item it shows what makes it, what it is used in and which buildings need it.
 - **Look.** The world, buildings and menus are clean and mostly white. Items and machine emblems are original 16×16 pixel icons drawn in a blocky, Minecraft-like style. Everything is generated in code; the game uses no image or font files. Shadows can be turned off in Settings if the game runs slowly.
 
+## Guidebook
+
+[GUIDEBOOK.md](GUIDEBOOK.md) lists, for every tier, what machines cost and how much raw ore to stockpile to progress. It is generated from the game data with `npm run guidebook`.
+
 ## Controls
 
 | Key / mouse | Action |
