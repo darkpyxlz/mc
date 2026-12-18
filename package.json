@@ -1,0 +1,17 @@
+{
+  "name": "gregfactory",
+  "version": "2.0.0",
+  "private": true,
+  "type": "module",
+  "description": "A layered 3D factory game with GregTech-style recipes and voltage tiers.",
+  "scripts": {
+    "build": "esbuild src/main.js --bundle --minify --format=iife --target=es2020 --outfile=game.js",
+    "validate": "node tools/validate.mjs",
+    "test": "node tools/simtest.mjs"
+  },
+  "devDependencies": {
+    "@fontsource/pixelify-sans": "^5.3.1",
+    "esbuild": "^0.24.0",
+    "three": "0.187.0"
+  }
+}
