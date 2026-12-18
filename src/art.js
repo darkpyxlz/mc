@@ -1,7 +1,8 @@
-// Procedural pixel art (all original): 16x16 block textures, item icons and building icons.
+// Procedural art (all original). The world and buildings are drawn in a clean, mostly white style;
+// items and machine emblems are 16x16 pixel icons in a blocky voxel-game style.
 // Browser only (uses canvas). Kept free of three.js so the UI can use it too.
 import { ITEMS, BT, TIER_COLORS, TIERDEF, MATS, CABLE_ITEM } from './data.js';
-import { SPRITES, GLYPHS, GLYPH_COLORS } from './sprites.js';
+import { SPRITES, GLYPHS, GLYPH_COLORS, CHEST, CHEST_COLORS } from './sprites.js';
 
 export const canvas = (w, h) => { const c = document.createElement('canvas'); c.width = w; c.height = h; return c; };
 export function rgb(hex) { const n = parseInt(hex.slice(1), 16); return [(n >> 16) & 255, (n >> 8) & 255, n & 255]; }
@@ -30,25 +31,7 @@ class Pix {
   done() { this.x.putImageData(this.img, 0, 0); return this.c; }
 }
 
-// ------------------------------------------------------------------ ground tiles
-const GRASS = [100, 164, 64];
-export function grassTile(v) {
-  return cached('grass' + v, () => {
-    const p = new Pix(16, 16), r = rnd(1000 + v);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      const q = r();
-      p.set(x, y, mul(GRASS, q < 0.12 ? 0.8 : q < 0.42 ? 0.9 : q < 0.86 ? 1 : 1.1));
-    }
-    if (v >= 4) { // a small flower seen from above
-      const cx = 4 + Math.floor(r() * 8), cy = 4 + Math.floor(r() * 8);
-      const petal = v === 4 ? [210, 40, 40] : v === 5 ? [240, 210, 50] : [150, 120, 230];
-      const mid = v === 5 ? [250, 160, 40] : [250, 220, 80];
-      for (const [dx, dy] of [[-1, 0], [1, 0], [0, -1], [0, 1]]) p.set(cx + dx, cy + dy, petal);
-      p.set(cx, cy, mid);
-    }
-    return p.done();
-  });
-}
+// ------------------------------------------------------------------ stone-style block textures (item icons only)
 function stonePix(seed) {
   const p = new Pix(16, 16), r = rnd(seed), base = [126, 126, 128];
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
@@ -140,32 +123,159 @@ export function glassTile() {
     return p.done();
   });
 }
-export function groundTile(resId) {
-  const it = ITEMS[resId];
-  switch (it.tex) {
-    case 'sand': return sandTile();
-    case 'water': return waterTile();
-    case 'oil': return oilTile();
-    case 'log': return logTop();
-    default: return oreTile(resId);
-  }
+// ------------------------------------------------------------------ white world: ground under resources
+// The ground is near-white; deposits are pale tiles with ore-like speckles (logs show a small log-top icon).
+export const GROUND = [245, 246, 248];
+const PALE = [247, 248, 250];
+function fillNoise(p, c, r, amp = 0.025) {
+  for (let y = 0; y < p.h; y++) for (let x = 0; x < p.w; x++) p.set(x, y, mul(c, 1 - amp + r() * amp * 2));
+}
+export function groundRes(id, v = 0) {
+  return cached(`gr:${id}:${v}`, () => {
+    const it = ITEMS[id], c = rgb(it.color), p = new Pix(16, 16), r = rnd(strSeed(id) + v * 7919);
+    switch (it.tex) {
+      case 'water': {
+        fillNoise(p, [214, 231, 250], r, 0.012);
+        for (let i = 0; i < 4; i++) {
+          const x = Math.floor(r() * 12), y = 1 + Math.floor(r() * 14), n = 3 + Math.floor(r() * 3);
+          for (let k = 0; k < n; k++) p.set((x + k) % 16, y, k === 0 ? WHITE : [174, 205, 242]);
+        }
+        break;
+      }
+      case 'oil': {
+        fillNoise(p, [231, 228, 237], r, 0.015);
+        for (let i = 0; i < 4; i++) {
+          const x = 1 + Math.floor(r() * 13), y = 1 + Math.floor(r() * 13);
+          for (const [dx, dy] of [[0, 0], [1, 0], [0, 1], [1, 1]]) p.set(x + dx, y + dy, [52, 44, 62]);
+          p.set(x, y, [118, 96, 150]);
+        }
+        break;
+      }
+      case 'sand': {
+        fillNoise(p, [244, 237, 216], r, 0.015);
+        for (let i = 0; i < 16; i++) p.set(Math.floor(r() * 16), Math.floor(r() * 16), r() < 0.5 ? [218, 202, 156] : [200, 182, 132]);
+        break;
+      }
+      case 'log': { // a small log seen from above, on a pale green tile
+        fillNoise(p, [229, 240, 223], r, 0.015);
+        const O = [78, 54, 30], bark = [124, 88, 50], a = [210, 174, 116], b = [184, 146, 90];
+        for (let y = 3; y <= 12; y++) for (let x = 3; x <= 12; x++) {
+          const edge = x === 3 || x === 12 || y === 3 || y === 12;
+          const corner = (x === 3 || x === 12) && (y === 3 || y === 12);
+          if (corner) continue;
+          const d = Math.max(Math.abs(x - 7.5), Math.abs(y - 7.5));
+          p.set(x, y, edge ? O : d > 3.6 ? bark : Math.floor(d) % 2 ? a : b);
+        }
+        break;
+      }
+      default: { // ore: pale stone tinted by the ore, with speckle clusters
+        fillNoise(p, mix(c, PALE, 0.84), r, 0.02);
+        const pts = [[0, 0], [1, 0], [0, 1], [1, 1], [-1, 0], [0, -1]];
+        for (let k = 0; k < 4; k++) {
+          const cx = 2 + Math.floor(r() * 12), cy = 2 + Math.floor(r() * 12), n = 3 + Math.floor(r() * 3);
+          for (let i = 0; i < n; i++) p.set(cx + pts[i][0], cy + pts[i][1], mul(c, 0.86 + r() * 0.22));
+          p.set(cx, cy, mix(c, WHITE, 0.4));
+          p.set(cx + 1, cy + 1, mul(c, 0.6));
+        }
+      }
+    }
+    return p.done();
+  });
 }
 
-// ------------------------------------------------------------------ machine blocks
-const PANEL = [38, 38, 42], PANEL_D = [22, 22, 26], PANEL_L = [74, 74, 80];
-const IRON = [196, 198, 206];
+// ------------------------------------------------------------------ white machine blocks (32x32 faces)
+export const FS = 32;
+const BODY = [246, 247, 249], EDGE = [176, 184, 196], INK = [58, 64, 76], OUTLINE = [38, 42, 50];
 export function hullColor(t) { return rgb(MATS[TIERDEF[t].M].color); }
-export function blockTint(type, tier) {
-  const k = BT[type].kind;
-  if (k === 'splitter' || k === 'filter' || k === 'trash') return IRON;
-  return hullColor(tier);
-}
+const isLogi = type => { const k = BT[type].kind; return k === 'splitter' || k === 'filter' || k === 'trash'; };
 export function blockHeight(type) {
   const k = BT[type].kind;
   if (k === 'splitter' || k === 'filter') return 0.5;
   if (k === 'trash') return 0.8;
   return 1;
 }
+// machine bodies are white with a faint tint of their hull material
+export function bodyColor(type, tier) { return isLogi(type) ? BODY : mix(BODY, hullColor(tier), 0.1); }
+const glyphColor = ch => GLYPH_COLORS[ch] && rgb(GLYPH_COLORS[ch]);
+function rect(p, x0, y0, x1, y1, c) { for (let y = y0; y <= y1; y++) for (let x = x0; x <= x1; x++) p.set(x, y, c); }
+function face(body, N = FS) { const p = new Pix(N, N); rect(p, 0, 0, N - 1, N - 1, EDGE); rect(p, 1, 1, N - 2, N - 2, body); return p; }
+function ring(p, c, i0, w, N = FS) {
+  const d = mul(c, 0.72);
+  for (let k = 0; k < w; k++) {
+    const a = i0 + k, b = N - 1 - a, col = k === 0 && w > 1 ? d : c;
+    for (let i = a; i <= b; i++) { p.set(i, a, col); p.set(i, b, col); p.set(a, i, col); p.set(b, i, col); }
+  }
+}
+// Pixel icon with a dark outline one icon-pixel wide and a little top light / bottom shade, scaled by s.
+// rows: array of strings ('.' = empty); colorOf(ch) -> [r,g,b]. Covers (rows+2)*s pixels starting at x0,y0.
+export function drawIcon(p, rows, colorOf, x0, y0, s, outline = OUTLINE) {
+  const H = rows.length, W = rows[0].length;
+  const on = (x, y) => x >= 0 && y >= 0 && x < W && y < H && rows[y][x] !== '.';
+  for (let y = -1; y <= H; y++) for (let x = -1; x <= W; x++) {
+    let c = null;
+    if (on(x, y)) {
+      c = colorOf(rows[y][x]);
+      if (!c) continue;
+    } else if (outline && (on(x - 1, y) || on(x + 1, y) || on(x, y - 1) || on(x, y + 1))) c = outline;
+    if (!c) continue;
+    const lit = on(x, y) && !on(x, y - 1), shade = on(x, y) && !on(x, y + 1);
+    for (let sy = 0; sy < s; sy++) for (let sx = 0; sx < s; sx++) {
+      let col = c;
+      if (s > 1 && lit && sy === 0) col = mix(c, WHITE, 0.25);
+      else if (s > 1 && shade && sy === s - 1) col = mul(c, 0.84);
+      p.set(x0 + (x + 1) * s + sx, y0 + (y + 1) * s + sy, col);
+    }
+  }
+}
+function arrowR(p, N = FS) { // output marker on the +X edge of a top face
+  for (let k = 0; k < 5; k++) for (let y = 11 + k; y <= 20 - k; y++) p.set(N - 6 + k, y, INK);
+}
+const NO_ARROW = new Set(['trash', 'battery', 'bus_in']);
+const glyphOf = type => GLYPHS[type] || GLYPHS.assembler;
+
+function topFace(type, tier) {
+  const d = BT[type], logi = isLogi(type), p = face(bodyColor(type, tier));
+  ring(p, logi ? [168, 176, 188] : rgb(TIER_COLORS[tier]), 2, logi ? 1 : 2);
+  drawIcon(p, glyphOf(type), glyphColor, 6, 6, 2);
+  if (!NO_ARROW.has(d.kind)) arrowR(p);
+  return p;
+}
+function stripe(p, c) { rect(p, 1, 4, FS - 2, 4, mul(c, 0.72)); rect(p, 1, 5, FS - 2, 6, c); }
+function sideFace(type, tier) {
+  const d = BT[type], body = bodyColor(type, tier), p = face(body);
+  rect(p, 1, FS - 4, FS - 2, FS - 2, mul(body, 0.94));
+  if (d.kind === 'trash') { drawIcon(p, glyphOf(type), glyphColor, 6, 8, 2); return p; }
+  if (isLogi(type)) return p;
+  stripe(p, rgb(TIER_COLORS[tier]));
+  for (const y of [12, 16, 20]) { rect(p, 9, y, 22, y, mul(body, 0.8)); rect(p, 9, y + 1, 22, y + 1, WHITE); }
+  return p;
+}
+function frontFace(type, tier) {
+  const d = BT[type], body = bodyColor(type, tier), p = face(body);
+  rect(p, 1, FS - 4, FS - 2, FS - 2, mul(body, 0.94));
+  if (isLogi(type)) {
+    if (d.kind === 'trash') drawIcon(p, glyphOf(type), glyphColor, 6, 8, 2);
+    else { rect(p, 10, 18, 21, 26, OUTLINE); rect(p, 11, 19, 20, 25, [86, 94, 108]); }
+    return p;
+  }
+  stripe(p, rgb(TIER_COLORS[tier]));
+  drawIcon(p, glyphOf(type), glyphColor, 6, 8, 2);
+  return p;
+}
+// 128x32 atlas: side | top | front | bottom
+export function blockAtlas(type, tier) {
+  return cached(`blk:${type}:${tier}`, () => {
+    const c = canvas(FS * 4, FS), x = c.getContext('2d');
+    x.drawImage(sideFace(type, tier).done(), 0, 0);
+    x.drawImage(topFace(type, tier).done(), FS, 0);
+    x.drawImage(frontFace(type, tier).done(), FS * 2, 0);
+    x.drawImage(face(mul(bodyColor(type, tier), 0.88)).done(), FS * 3, 0);
+    return c;
+  });
+}
+
+// hull items keep a metal look (they are item icons, not buildings)
+const PANEL = [38, 38, 42], PANEL_D = [22, 22, 26], PANEL_L = [74, 74, 80];
 function casingPix(tint, seed) {
   const p = new Pix(16, 16), r = rnd(seed);
   for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
@@ -178,100 +288,55 @@ function casingPix(tint, seed) {
   for (const [x, y] of [[3, 3], [12, 3], [3, 12], [12, 12]]) { p.set(x, y, mul(tint, 1.04)); p.set(x + 1, y + 1, mul(tint, 0.58)); }
   return p;
 }
-function drawGlyph(p, g, x0, y0) {
-  for (let y = 0; y < 8; y++) for (let x = 0; x < 8; x++) {
-    const ch = g[y][x];
-    if (ch !== '.') p.set(x0 + x, y0 + y, rgb(GLYPH_COLORS[ch]));
-  }
-}
 function panel(p, ring) {
   for (let i = 2; i <= 13; i++) { p.set(i, 2, ring); p.set(i, 13, ring); p.set(2, i, ring); p.set(13, i, ring); }
   for (let y = 3; y <= 12; y++) for (let x = 3; x <= 12; x++) p.set(x, y, (y === 3 || x === 3) ? PANEL_D : (y === 12 || x === 12) ? PANEL_L : PANEL);
-}
-function arrowRight(p) {
-  const A = [255, 206, 60];
-  for (let y = 5; y <= 10; y++) p.set(13, y, A);
-  for (let y = 6; y <= 9; y++) p.set(14, y, A);
-  p.set(15, 7, A); p.set(15, 8, A);
-}
-const NO_ARROW = new Set(['trash', 'battery', 'bus_in']);
-const GLYPH_HUB = ['..YYYY..', '.YNNNNY.', 'YNNNNNNY', 'YYYYYYYY', 'YNNSSNNY', 'YNNSSNNY', 'YNNNNNNY', 'YYYYYYYY'];
-
-// 64x16 atlas: side | top | front | bottom
-export function blockAtlas(type, tier) {
-  return cached(`blk:${type}:${tier}`, () => {
-    const d = BT[type];
-    const tint = blockTint(type, tier);
-    const glyph = GLYPHS[type] || GLYPHS.assembler;
-    const logi = d.kind === 'splitter' || d.kind === 'filter' || d.kind === 'trash';
-    const ring = logi ? [92, 92, 98] : rgb(TIER_COLORS[tier]);
-    const side = casingPix(tint, 13);
-    if (d.kind === 'trash') drawGlyph(side, glyph, 4, 4);
-    else if (!logi) for (const y of [5, 8, 11]) for (let x = 4; x <= 11; x++) { side.set(x, y, mul(tint, 0.34)); side.set(x, y + 1, mul(tint, 1.02)); }
-    const top = casingPix(tint, 11);
-    panel(top, ring);
-    drawGlyph(top, glyph, 4, 4);
-    if (!NO_ARROW.has(d.kind)) arrowRight(top);
-    const front = casingPix(tint, 12);
-    if (logi) { if (d.kind !== 'trash') for (let y = 9; y <= 12; y++) for (let x = 5; x <= 10; x++) front.set(x, y, PANEL); }
-    else { panel(front, [232, 140, 40]); drawGlyph(front, glyph, 4, 4); }
-    const bottom = casingPix(mul(tint, 0.75), 14);
-    const c = canvas(64, 16), x = c.getContext('2d');
-    x.drawImage(side.done(), 0, 0); x.drawImage(top.done(), 16, 0); x.drawImage(front.done(), 32, 0); x.drawImage(bottom.done(), 48, 0);
-    return c;
-  });
 }
 export function hullTop(t) {
   return cached('hulltop' + t, () => { const p = casingPix(hullColor(t), 11); panel(p, rgb(TIER_COLORS[t])); return p.done(); });
 }
 export function casingTex(tint, seed = 13) { return cached(`cas:${tint}:${seed}`, () => casingPix(tint, seed).done()); }
 
-// ------------------------------------------------------------------ logistics
+// ------------------------------------------------------------------ logistics (32x32)
 export function beltTop() {
   return cached('belttop', () => {
-    const p = new Pix(16, 16), r = rnd(81), base = [60, 60, 66];
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) p.set(x, y, mul(base, 0.9 + r() * 0.16));
-    for (let x = 0; x < 16; x++) {
-      p.set(x, 0, [150, 150, 158]); p.set(x, 15, [150, 150, 158]);
-      p.set(x, 1, [98, 98, 106]); p.set(x, 14, [98, 98, 106]);
-      if (x % 4 === 1) { p.set(x, 0, [200, 200, 206]); p.set(x, 15, [200, 200, 206]); }
-    }
-    const C = [214, 214, 220];
-    for (const x0 of [1, 9]) for (let k = 0; k < 4; k++) for (let t = 0; t < 2; t++) { p.set(x0 + k + t, 4 + k, C); p.set(x0 + k + t, 11 - k, C); }
+    const p = new Pix(32, 32), C = [146, 156, 170];
+    rect(p, 0, 0, 31, 31, [216, 221, 228]);
+    rect(p, 0, 0, 31, 0, [150, 158, 171]); rect(p, 0, 1, 31, 2, [178, 186, 197]);
+    rect(p, 0, 29, 31, 30, [178, 186, 197]); rect(p, 0, 31, 31, 31, [150, 158, 171]);
+    for (const x0 of [3, 19]) for (let k = 0; k < 7; k++) for (let t = 0; t < 3; t++) { p.set(x0 + k + t, 9 + k, C); p.set(x0 + k + t, 22 - k, C); }
     return p.done();
   });
 }
-export function beltSide() {
+export function beltSide() { // only the bottom 4 rows show on the thin belt
   return cached('beltside', () => {
-    const p = new Pix(16, 16), r = rnd(91), base = [118, 118, 126];
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) p.set(x, y, mul(base, (y > 11 ? 0.7 : 1) * (0.9 + r() * 0.14)));
-    for (let x = 1; x < 16; x += 4) p.set(x, 6, [190, 190, 198]);
+    const p = new Pix(32, 32);
+    rect(p, 0, 0, 31, 31, [196, 203, 212]);
+    rect(p, 0, 28, 31, 28, [232, 235, 240]);
+    rect(p, 0, 29, 31, 31, [178, 186, 197]);
     return p.done();
   });
 }
-// 48x16: side | top | bottom.  Glass with a frame, transparent middle
+// 96x32: side | top | bottom.  White frame and glass (the clear middle is cut out by alphaTest)
 export function liftAtlas(up) {
   return cached('lift' + up, () => {
-    const fr = [186, 188, 198], frD = [120, 122, 132], A = [255, 206, 60];
-    const side = new Pix(16, 16);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      if (x <= 1 || x >= 14) side.set(x, y, x === 1 || x === 14 ? frD : fr);
+    const S = 32, fr = [238, 241, 245], frD = [168, 176, 189], glint = [198, 222, 246];
+    const side = new Pix(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (x <= 2 || x >= S - 3 || y <= 1 || y >= S - 2) side.set(x, y, x === 0 || x === S - 1 || y === 0 || y === S - 1 ? frD : fr);
     }
-    for (const [x, y] of [[3, 2], [4, 3], [5, 4], [3, 3]]) side.set(x, y, WHITE, 230);
-    // chevron arrow in the middle
-    for (let k = 0; k < 4; k++) for (let t = 0; t < 2; t++) {
-      const y = up ? 5 + k + t : 10 - k - t;
-      side.set(7 - k, y, A); side.set(8 + k, y, A);
+    for (const [x, y] of [[6, 5], [7, 6], [8, 7], [6, 6], [7, 7], [24, 24], [25, 25]]) side.set(x, y, glint);
+    for (let k = 0; k < 6; k++) for (let t = 0; t < 3; t++) {
+      const y = up ? 10 + k + t : 21 - k - t;
+      side.set(15 - k, y, INK); side.set(16 + k, y, INK);
     }
-    const top = new Pix(16, 16);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      const e = x <= 1 || y <= 1 || x >= 14 || y >= 14;
-      if (e) top.set(x, y, (x === 0 || y === 0 || x === 15 || y === 15) ? frD : fr);
+    const top = new Pix(S, S);
+    for (let y = 0; y < S; y++) for (let x = 0; x < S; x++) {
+      if (x <= 2 || y <= 2 || x >= S - 3 || y >= S - 3) top.set(x, y, x === 0 || y === 0 || x === S - 1 || y === S - 1 ? frD : fr);
     }
-    arrowRight(top);
-    const bottom = casingPix(fr, 3);
-    const c = canvas(48, 16), x = c.getContext('2d');
-    x.drawImage(side.done(), 0, 0); x.drawImage(top.done(), 16, 0); x.drawImage(bottom.done(), 32, 0);
+    arrowR(top);
+    const c = canvas(S * 3, S), x = c.getContext('2d');
+    x.drawImage(side.done(), 0, 0); x.drawImage(top.done(), S, 0); x.drawImage(face(fr).done(), S * 2, 0);
     return c;
   });
 }
@@ -285,42 +350,28 @@ export function cableTex() {
     return p.done();
   });
 }
-function planksPix(seed) {
-  const p = new Pix(16, 16), r = rnd(seed), base = [170, 126, 76];
-  for (let pl = 0; pl < 4; pl++) {
-    const f = 0.9 + r() * 0.14;
-    for (let y = pl * 4; y < pl * 4 + 4; y++) for (let x = 0; x < 16; x++) {
-      let g = f * (0.94 + r() * 0.08);
-      if (y === pl * 4 + 3) g *= 0.68;
-      p.set(x, y, mul(base, g));
-    }
-    const nx = Math.floor(r() * 12) + 2;
-    p.set(nx, pl * 4 + 1, mul(base, 0.6));
-  }
-  const dark = [88, 60, 34], iron = [150, 150, 158];
-  for (let i = 0; i < 16; i++) { p.set(i, 0, dark); p.set(i, 15, dark); p.set(0, i, dark); p.set(15, i, dark); }
-  for (const [x, y] of [[0, 0], [14, 0], [0, 14], [14, 14]]) { p.set(x, y, iron); p.set(x + 1, y, iron); p.set(x, y + 1, iron); p.set(x + 1, y + 1, mul(iron, 0.7)); }
-  return p;
-}
-export function hubSide() { return cached('hubside', () => planksPix(111).done()); }
-export function hubTop() {
-  return cached('hubtop', () => {
-    const c = canvas(48, 48), x = c.getContext('2d');
-    for (let i = 0; i < 3; i++) for (let j = 0; j < 3; j++) x.drawImage(planksPix(120 + i * 3 + j).done(), i * 16, j * 16);
-    const p = planksPix(130);
-    panel(p, [240, 200, 60]);
-    drawGlyph(p, GLYPH_HUB, 4, 4);
-    x.drawImage(p.done(), 16, 16);
-    return c;
+const chestColor = ch => CHEST_COLORS[ch] && rgb(CHEST_COLORS[ch]);
+export function hubSide() {
+  return cached('hubside', () => {
+    const p = face(BODY);
+    rect(p, 1, FS - 4, FS - 2, FS - 2, mul(BODY, 0.94));
+    for (const [x, y] of [[4, 4], [27, 4], [4, 23], [27, 23]]) { p.set(x, y, EDGE); p.set(x + 1, y + 1, WHITE); }
+    return p.done();
   });
 }
+export function hubTop() { // 96x96 over the 3x3 top
+  return cached('hubtop', () => {
+    const p = face(BODY, 96);
+    ring(p, [218, 170, 60], 6, 2, 96);
+    drawIcon(p, CHEST, chestColor, 21, 21, 3, null);
+    return p.done();
+  });
+}
+// thin lines on every tile edge (the lines sit on both texture borders so repeats meet as one line)
 export function gridTex() {
   return cached('grid', () => {
-    const p = new Pix(16, 16);
-    for (let y = 0; y < 16; y++) for (let x = 0; x < 16; x++) {
-      if (x === 0 || y === 0) p.set(x, y, WHITE, 90);
-      else p.set(x, y, [190, 225, 255], 26);
-    }
+    const p = new Pix(64, 64), L = [60, 70, 86];
+    for (let i = 0; i < 64; i++) { p.set(i, 0, L); p.set(i, 63, L); p.set(0, i, L); p.set(63, i, L); }
     return p.done();
   });
 }
@@ -335,8 +386,7 @@ export function smokeTex() {
   });
 }
 
-// ------------------------------------------------------------------ isometric icons
-function crop(c, i, w = 16) { const o = canvas(w, w); o.getContext('2d').drawImage(c, i * w, 0, w, w, 0, 0, w, w); return o; }
+// ------------------------------------------------------------------ isometric item icons (ores, blocks, hulls)
 // left = south face, right = east face (front side of a building), h = height fraction
 function iso(x, top, left, right, h = 1) {
   x.imageSmoothingEnabled = false;
@@ -409,26 +459,39 @@ export function itemAtlas() {
   return ATLAS;
 }
 
+// Building icons: the building seen from above on a 48x48 tile, with its pixel emblem.
+export const BICON = 48;
+function tile(body, N = BICON) {
+  const p = face(body, N);
+  for (const [x, y] of [[0, 0], [N - 1, 0], [0, N - 1], [N - 1, N - 1]]) p.set(x, y, WHITE, 0);
+  for (const [x, y] of [[1, 1], [N - 2, 1], [1, N - 2], [N - 2, N - 2]]) p.set(x, y, EDGE);
+  return p;
+}
 export function buildingIcon(type, tier) {
   return cached(`bicon:${type}:${tier}`, () => {
-    const d = BT[type];
-    const c = canvas(32, 32), x = c.getContext('2d');
+    const d = BT[type], N = BICON;
+    const c = canvas(N, N), x = c.getContext('2d');
     x.imageSmoothingEnabled = false;
-    switch (d.kind) {
-      case 'belt': iso(x, beltTop(), beltSide(), beltSide(), 0.25); break;
-      case 'lift': { const a = liftAtlas(!!d.up); const s = crop(a, 0); iso(x, crop(a, 1), s, s); break; }
-      case 'cable': x.drawImage(itemIcon(CABLE_ITEM[tier]), 0, 0); break;
-      case 'hub': iso(x, crop(hubTop(), 1, 16), hubSide(), hubSide()); break;
-      default: { const a = blockAtlas(type, tier); iso(x, crop(a, 1), crop(a, 0), crop(a, 2), blockHeight(type)); }
+    if (d.kind === 'belt' || d.kind === 'lift' || d.kind === 'cable' || d.kind === 'hub') {
+      x.drawImage(tile(BODY).done(), 0, 0);
+      if (d.kind === 'belt') x.drawImage(beltTop(), 8, 8);
+      else if (d.kind === 'lift') x.drawImage(liftAtlas(!!d.up), 0, 0, 32, 32, 8, 8, 32, 32);
+      else if (d.kind === 'cable') x.drawImage(itemIcon(CABLE_ITEM[tier]), 8, 8);
+      else { const p = new Pix(N, N); drawIcon(p, CHEST, chestColor, 6, 6, 2, null); x.drawImage(p.done(), 0, 0); }
+    } else {
+      const logi = isLogi(type), p = tile(bodyColor(type, tier));
+      ring(p, logi ? [168, 176, 188] : rgb(TIER_COLORS[tier]), 3, logi ? 1 : 2, N);
+      drawIcon(p, glyphOf(type), glyphColor, 9, 9, 3);
+      x.drawImage(p.done(), 0, 0);
     }
     return c.toDataURL();
   });
 }
 
-// progress arrow for recipe views (Minecraft-furnace-like, original drawing)
+// progress arrow for recipe views (original drawing)
 export function arrowURL(fill = false) {
   return cached('arrow' + fill, () => {
-    const p = new Pix(22, 15), c = fill ? [255, 255, 255] : [139, 139, 139];
+    const p = new Pix(22, 15), c = fill ? [9, 105, 218] : [208, 215, 222];
     for (let y = 6; y <= 8; y++) for (let x = 0; x <= 13; x++) p.set(x, y, c);
     for (let k = 0; k < 8; k++) for (let y = 7 - (7 - k); y <= 7 + (7 - k); y++) p.set(14 + k, y, c);
     return p.done().toDataURL();

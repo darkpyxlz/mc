@@ -202,3 +202,10 @@ export const GLYPH_COLORS = {
   G: '#46c04a', D: '#1e7a26', B: '#3a6ae8', b: '#1e2e8a', C: '#5ae6f0', P: '#a050e6', p: '#e070c0', M: '#e040e0', N: '#8a5a30',
   S: '#b4b6c0', s: '#6c6e7a', E: '#fff6c0',
 };
+
+// Hub emblem: a storage chest (16x16, original drawing). O outline, H/L/D light/mid/dark wood, S/s latch.
+export const CHEST = [
+  '................', '.OOOOOOOOOOOOOO.', '.OHHHHHHHHHHHHO.', '.OLLLDLLLLLDLLO.', '.OLLLLLLLLLLLLO.',
+  '.ODDDDDDDDDDDDO.', '.OOOOOOSSOOOOOO.', '.OLLLLOSsOLLLLO.', '.OLDLLLOOLLLDLO.', '.OLLLLLLLLLLLLO.',
+  '.OLLLLDLLLLLLLO.', '.OLLLLLLLLLDLLO.', '.ODDDDDDDDDDDDO.', '.OOOOOOOOOOOOOO.', '................', '................'];
+export const CHEST_COLORS = { O: '#3a2412', H: '#e2ad66', L: '#ba8144', D: '#8c5c2c', S: '#dfe3ea', s: '#8a909c' };

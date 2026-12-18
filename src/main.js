@@ -7,7 +7,7 @@ import { UI, esc } from './ui.js';
 
 const SAVE_KEY = 'gregfactory3d_v2';
 const CLICKABLE = new Set(['machine', 'generator', 'drill', 'filter', 'bus_out', 'bus_in', 'transformer', 'battery']);
-const G = (window.GF = { w: null, r: null, ui: null, tool: null, cat: 'logistics', tierOf: {}, sound: true, lastDir: 0, hover: null, paused: false });
+const G = (window.GF = { w: null, r: null, ui: null, tool: null, cat: 'logistics', tierOf: {}, sound: true, shadows: true, lastDir: 0, hover: null, paused: false });
 
 // ------------------------------------------------------------ game-state helpers used by the UI
 G.tierFor = type => { const [a, b] = tierRange(type); return Math.max(a, Math.min(b, G.tierOf[type] ?? a)); };
@@ -37,11 +37,12 @@ G.setTier = t => {
   G.ui.renderAll();
 };
 G.setCat = id => { G.cat = id; G.ui.renderAll(); };
-G.setLayer = L => { G.r.setLayer(L); G.ui.renderLayers(); };
+G.setLayer = L => { G.r.setLayer(L); G.ui.renderLayers(); G.ui.renderToolInfo(); };
+G.setShadows = on => { G.shadows = !!on; G.r.setShadows(G.shadows); };
 G.removeBuilding = b => {
   if (!b || b.kind === 'hub' || !G.w.buildings.has(b)) return;
   G.w.remove(b, { refund: true });
-  G.r.poof(b.x, b.y, b.z, [0.72, 0.6, 0.45]);
+  G.r.poof(b.x, b.y, b.z);
   sfx('remove');
   if (G.ui.sel === b) G.ui.close();
 };
@@ -49,7 +50,7 @@ G.removeBuilding = b => {
 // ------------------------------------------------------------ saving
 G.save = () => {
   try {
-    localStorage.setItem(SAVE_KEY, G.w.serialize({ cam: G.r.cam, layer: G.r.layer, tierOf: G.tierOf, sound: G.sound, cat: G.cat }));
+    localStorage.setItem(SAVE_KEY, G.w.serialize({ cam: G.r.cam, layer: G.r.layer, tierOf: G.tierOf, sound: G.sound, shadows: G.shadows, cat: G.cat }));
     return true;
   } catch (e) { console.warn('save failed', e); return false; }
 };
@@ -58,6 +59,7 @@ function applyExtra(e) {
   G.r.setLayer(e.layer || 0);
   G.tierOf = e.tierOf || {};
   if (e.sound != null) G.sound = e.sound;
+  if (e.shadows != null) G.setShadows(e.shadows);
   if (e.cat && CATEGORIES.some(c => c.id === e.cat)) G.cat = e.cat;
 }
 function setWorld(w) { G.w = w; G.r.setWorld(w); G.tool = null; }
@@ -316,7 +318,7 @@ function processEvents() {
   if (bad.length) {
     sfx('boom');
     const n = bad.length;
-    G.ui.toast(`<div><div class="tt" style="color:#ff5555">${bad.some(b => b.type === 'explode') ? 'Explosion!' : 'Cable burned!'}</div>${esc(bad[0].msg)}${n > 1 ? ` (+${n - 1} more)` : ''}<div class="d">Use a cable and machines rated for the voltage, or a Transformer. Hazards can be turned off in Settings.</div></div>`, 'bad', 7000);
+    G.ui.toast(`<div><div class="tt red">${bad.some(b => b.type === 'explode') ? 'Explosion!' : 'Cable burned!'}</div>${esc(bad[0].msg)}${n > 1 ? ` (+${n - 1} more)` : ''}<div class="muted">Use a cable and machines rated for the voltage, or a Transformer. Hazards can be turned off in Settings.</div></div>`, 'bad', 7000);
   }
 }
 

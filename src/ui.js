@@ -1,4 +1,4 @@
-// DOM interface in an inventory style: hotbar, tooltips, panels (storage, codex, machine, guide, settings), minimap, toasts.
+// DOM interface in a clean white style: hotbar, tooltips, panels (storage, codex, machine, guide, settings), minimap, toasts.
 import { ITEMS, BT, TIER_IDS, TIER_COLORS, V, fmt, RECIPES, MADE_BY, USED_IN, BUILT_WITH, CATEGORIES, tierRange, buildCost, isTiered, GUIDE } from './data.js';
 import { LAYERS, devCap, trIn, trOut, isPowerDevice } from './world.js';
 import { drillTicks, drillEut, busInterval, busCost, candidates, TPS } from './sim.js';
@@ -7,6 +7,12 @@ import * as ART from './art.js';
 const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
 const tc = t => TIER_COLORS[t];
+// tier colours are bright; on white we need a darker 'ink' for text and a readable label colour on a tier chip
+const lin = v => { v /= 255; return v <= 0.03928 ? v / 12.92 : ((v + 0.055) / 1.055) ** 2.4; };
+const lum = c => 0.2126 * lin(c[0]) + 0.7152 * lin(c[1]) + 0.0722 * lin(c[2]);
+const INK = TIER_COLORS.map(h => { let c = ART.rgb(h); while (1.05 / (lum(c) + 0.05) < 4.2) c = ART.mul(c, 0.9); return ART.css(c); });
+const ON_TIER = TIER_COLORS.map(h => (lum(ART.rgb(h)) > 0.3 ? '#1f2328' : '#ffffff'));
+const ink = t => INK[t];
 const ITEM_ORDER = Object.fromEntries(Object.keys(ITEMS).map((k, i) => [k, i]));
 const fmtN = n => (n >= 1e4 ? fmt(n) : String(n));
 let A = null;
@@ -23,7 +29,7 @@ export function bname(type, tier) {
   const d = BT[type];
   return d.free || d.kind === 'generator' || d.kind === 'hub' ? d.name : `${TIER_IDS[tier]} ${d.name}`;
 }
-const tierLabel = t => `<b class="tb" style="color:${tc(t)}">${TIER_IDS[t]}</b>`;
+const tierLabel = t => `<b class="tb" style="background:${tc(t)};color:${ON_TIER[t]}">${TIER_IDS[t]}</b>`;
 const STATUS = { work: ['Working', 'g'], nopower: ['No power', 'red'], blocked: ['Output blocked', 'y'], full: ['Energy buffer full', 'y'], idle: ['Idle: waiting for inputs', 'd'] };
 const GUIDE_TITLES = ['Getting started', 'ULV: bronze and machine hulls', 'LV: steel, rubber and circuits', 'MV: aluminium, silicon and oil', 'HV: stainless steel and chips', 'EV: titanium', 'IV: tungstensteel and nuclear power', 'LuV to MAX'];
 const CONTROLS = [
@@ -188,7 +194,7 @@ export class UI {
   renderLayers() {
     const L = this.G.r.layer;
     let h = '';
-    for (let z = LAYERS - 1; z >= 0; z--) h += `<button class="btn small${z === L ? ' on' : ''}" data-layer="${z}" data-tipx="Layer ${z + 1}${z === 0 ? ': the ground, drills work here' : ''} [Tab]">Layer ${z + 1}</button>`;
+    for (let z = LAYERS - 1; z >= 0; z--) h += `<button class="btn small${z === L ? ' on' : ''}" data-layer="${z}" data-tipx="${z === 0 ? 'Ground layer: deposits are here, so drills go here' : `Layer ${z + 1}: build above the ground and move items with lifts`} [Tab]"><span class="ln">${z + 1}</span>${z === 0 ? 'Ground' : `Layer ${z + 1}`}</button>`;
     this.set(this.el.layers, h);
   }
   renderTabs() {
@@ -207,7 +213,10 @@ export class UI {
     if (!tool || !isTiered(tool.type)) return this.set(this.el.tiers, '');
     const top = G.topTier(tool.type), [a] = tierRange(tool.type);
     let h = '';
-    for (let t = a; t <= top; t++) h += `<div class="tier${t === tool.tier ? ' on' : ''}${G.afford(tool.type, t) ? '' : ' poor'}" data-tiersel="${t}" data-bld="${tool.type}" data-tier="${t}" style="color:${tc(t)}">${TIER_IDS[t]}</div>`;
+    for (let t = a; t <= top; t++) {
+      const on = t === tool.tier;
+      h += `<div class="tier${on ? ' on' : ''}${G.afford(tool.type, t) ? '' : ' poor'}" data-tiersel="${t}" data-bld="${tool.type}" data-tier="${t}" style="${on ? `background:${tc(t)};color:${ON_TIER[t]};border-color:${ink(t)}` : `color:${ink(t)};box-shadow:inset 3px 0 0 ${tc(t)}`}">${TIER_IDS[t]}</div>`;
+    }
     this.set(this.el.tiers, h);
   }
   renderToolInfo() {
@@ -216,7 +225,7 @@ export class UI {
     const d = BT[tool.type];
     const cost = Object.entries(buildCost(tool.type, tool.tier));
     const costH = cost.length ? `<div class="cost">${cost.map(([k, n]) => slot(k, n, { red: G.w.count(k) < n, one: true })).join('')}</div>` : '';
-    this.set(this.el.toolinfo, `<div><b style="color:${d.free ? '#fff' : tc(tool.tier)}">${esc(bname(tool.type, tool.tier))}</b> <span class="d">· output faces ${'ESWN'[tool.dir]}</span></div>${costH}<div class="keys">R rotate · [ ] tier · Q copy · right-click remove · Esc cancel</div>`);
+    this.set(this.el.toolinfo, `<div><b>${esc(bname(tool.type, tool.tier))}</b> <span class="d">· output faces ${'ESWN'[tool.dir]} · layer ${G.r.layer + 1}</span></div>${costH}<div class="keys">R rotate · [ ] tier · Q copy · right-click remove · Tab layer · Esc cancel</div>`);
   }
   renderInfo() {
     const w = this.G.w;
@@ -225,7 +234,7 @@ export class UI {
     let gen = 0, use = 0;
     for (const n of w.nets) { gen += n.supply || 0; use += n.used || 0; }
     const mt = this.G.maxTier();
-    this.set(this.el.info, `<div>Hub: <span class="y">${fmt(total)}</span> items · ${kinds} kinds</div><div>Power: <span class="g">${fmt(use)}</span> used / ${fmt(gen)} EU/t</div><div>Tier: <b style="color:${tc(mt)}">${TIER_IDS[mt]}</b> · ${w.buildings.size - 1} buildings</div>`);
+    this.set(this.el.info, `<div><span class="k">Hub</span><b>${fmt(total)}</b> items · ${kinds} kinds</div><div><span class="k">Power</span><b class="g">${fmt(use)}</b> / ${fmt(gen)} EU/t</div><div><span class="k">Tier</span>${tierLabel(mt)} · ${w.buildings.size - 1} buildings</div>`);
   }
   tick() {
     this.n++;
@@ -260,12 +269,12 @@ export class UI {
       const gx = cx - h + i, gy = cy - h + j;
       let col = null;
       for (let z = L; z >= 0 && !col; z--) { const b = w.get(gx, gy, z); if (b) col = mapColor(b, z < L); }
-      if (!col) { const r = w.resourceAt(gx, gy); col = r ? resColor(r) : (gx + gy) & 1 ? GRASS_A : GRASS_B; }
+      if (!col) { const r = w.resourceAt(gx, gy); col = r ? resColor(r) : GROUND; }
       const o = (j * N + i) * 4;
       d[o] = col[0]; d[o + 1] = col[1]; d[o + 2] = col[2]; d[o + 3] = 255;
     }
     x.putImageData(img, 0, 0);
-    x.fillStyle = '#fff';
+    x.fillStyle = '#0969da';
     x.fillRect(h - 3, h, 7, 1); x.fillRect(h, h - 3, 1, 7);
   }
 
@@ -329,7 +338,7 @@ export class UI {
   renderCodexDetail() {
     const id = this.codexSel, it = ITEMS[id], w = this.G.w;
     const made = MADE_BY[id] || [], used = USED_IN[id] || [], built = BUILT_WITH[id] || [];
-    let h = `<div class="big">${slot(id, null)}<div><div class="lbl" style="color:${it.tier != null ? tc(it.tier) : '#fff'}">${esc(it.name)}</div><div class="muted">In storage: ${fmt(w.count(id))}</div></div></div>`;
+    let h = `<div class="big">${slot(id, null)}<div><div class="lbl">${esc(it.name)} ${it.tier != null ? tierLabel(it.tier) : ''}</div><div class="muted">In storage: ${fmt(w.count(id))}</div></div></div>`;
     if (it.resource) h += '<p class="muted">Found as a deposit on the ground (layer 1). Place a Drill on it and belt the output away.</p>';
     h += `<div class="sec">Made by (${made.length})</div>` + (made.map(r => this.recipeRow(r)).join('') || '<div class="none">Not crafted: mine it from a deposit.</div>');
     h += `<div class="sec">Used in (${used.length})</div>` + (used.slice(0, 60).map(r => this.recipeRow(r)).join('') || '<div class="none">Not used in any recipe.</div>');
@@ -351,7 +360,7 @@ export class UI {
   openMachine(b) {
     this.sel = b;
     const d = BT[b.type];
-    let h = this.header(`<span class="lbl" style="color:${d.free ? '#fff' : tc(b.tier)}">${esc(bname(b.type, b.tier))}</span>`, ART.buildingIcon(b.type, b.tier));
+    let h = this.header(`<span class="lbl">${esc(bname(b.type, b.tier))}</span>${d.free ? '' : tierLabel(b.tier)}`, ART.buildingIcon(b.type, b.tier));
     h += '<div class="mstat" id="mstat"></div>';
     if (b.kind === 'machine' || b.kind === 'generator') {
       h += `<div class="proc"><div class="inset"><div class="slots" id="mbuf"></div></div><div class="parr"><img src="${ART.arrowURL()}"><div class="fill" id="mfill"><img src="${ART.arrowURL(true)}"></div></div><div class="inset"><div class="slots" id="mout"></div></div></div>`;
@@ -440,7 +449,8 @@ export class UI {
       <div class="sec">Gameplay</div>
       <div class="row"><button class="btn${w.settings.hazards ? ' on' : ''}" data-act="hazards">Overvoltage explosions: ${w.settings.hazards ? 'ON' : 'OFF'}</button></div>
       <p class="muted">ON follows GregTech rules: a cable carrying a higher voltage than its tier burns, and a machine fed a higher voltage than its tier explodes. OFF: they only refuse the power.</p>
-      <div class="sec">Sound</div><div class="row"><button class="btn${G.sound ? ' on' : ''}" data-act="sound">Sound: ${G.sound ? 'ON' : 'OFF'}</button></div>
+      <div class="sec">Sound and graphics</div><div class="row"><button class="btn${G.sound ? ' on' : ''}" data-act="sound">Sound: ${G.sound ? 'ON' : 'OFF'}</button><button class="btn${G.shadows ? ' on' : ''}" data-act="shadows">Shadows: ${G.shadows ? 'ON' : 'OFF'}</button></div>
+      <p class="muted">Turn shadows off if the game runs slowly.</p>
       <div class="sec">Saves</div><p class="muted">The game saves in this browser every 15 seconds and when you leave.</p>
       <div class="row"><button class="btn" data-act="save">Save now</button><button class="btn" data-act="export">Export save file</button><button class="btn" data-act="import">Import save file</button><input type="file" id="impfile" accept=".json,application/json" class="hidden"></div>
       <div class="sec">World</div><div class="row"><button class="btn red" data-act="new">Start a new world</button></div>
@@ -492,6 +502,7 @@ export class UI {
       case 'pickup': G.removeBuilding(b); this.close(); break;
       case 'hazards': w.settings.hazards = !w.settings.hazards; this.openSettings(); break;
       case 'sound': G.sound = !G.sound; this.openSettings(); break;
+      case 'shadows': G.setShadows(!G.shadows); this.openSettings(); break;
       case 'save': this.toast(G.save() ? 'Game saved.' : 'Could not save (storage blocked?)'); break;
       case 'export': G.exportSave(); break;
       case 'import': $('#impfile').click(); break;
@@ -501,30 +512,30 @@ export class UI {
 }
 
 // ------------------------------------------------------------ minimap colours
-const GRASS_A = [92, 150, 60], GRASS_B = [98, 158, 64];
+const GROUND = [243, 245, 248];
 const resCache = {};
 function resColor(r) {
   if (resCache[r]) return resCache[r];
   const it = ITEMS[r], c = ART.rgb(it.color);
   let v;
   switch (it.tex) {
-    case 'water': v = [50, 98, 204]; break;
-    case 'oil': v = [40, 34, 52]; break;
-    case 'sand': v = [219, 205, 158]; break;
-    case 'log': v = [150, 112, 64]; break;
-    default: v = ART.mix(c, [126, 126, 128], 0.3);
+    case 'water': v = [176, 208, 244]; break;
+    case 'oil': v = [120, 110, 136]; break;
+    case 'sand': v = [232, 220, 184]; break;
+    case 'log': v = [176, 206, 160]; break;
+    default: v = ART.mix(c, GROUND, 0.45);
   }
   return (resCache[r] = v);
 }
 function mapColor(b, dim) {
   let c;
   switch (b.kind) {
-    case 'hub': c = [240, 200, 60]; break;
-    case 'belt': c = [70, 70, 76]; break;
-    case 'lift': c = [150, 210, 240]; break;
-    case 'cable': c = ART.rgb(TIER_COLORS[b.tier]); break;
-    case 'splitter': case 'filter': case 'trash': c = [200, 200, 208]; break;
-    default: c = ART.hullColor(b.tier);
+    case 'hub': c = [31, 35, 40]; break;
+    case 'belt': c = [140, 150, 164]; break;
+    case 'lift': c = [9, 105, 218]; break;
+    case 'cable': c = ART.mul(ART.rgb(TIER_COLORS[b.tier]), 0.85); break;
+    case 'splitter': case 'filter': case 'trash': c = [110, 119, 132]; break;
+    default: c = ART.mix(ART.rgb(TIER_COLORS[b.tier]), [70, 78, 90], 0.45);
   }
-  return dim ? ART.mul(c, 0.6) : c;
+  return dim ? ART.mix(c, GROUND, 0.55) : c;
 }

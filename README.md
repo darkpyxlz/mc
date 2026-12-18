@@ -6,7 +6,7 @@ Play: https://darkpyxlz.github.io/mc/
 
 ## What's in it
 
-- **Three layers.** You can build on the ground and on the two layers above it. Lifts carry items up and down, and cables connect power straight up and down between layers.
+- **Three layers, like shapez 2.** The ground layer holds the ore deposits, so drills go there. Press Tab to go up and build on the two layers above it. Lifts carry items up and down, and cables connect power straight up and down between layers. When you build higher up, the layers below show through a frosted floor.
 - **The Hub is storage.** Everything that reaches the Hub is stored there. Every building you place is paid for from that storage, and picking a building up refunds it.
 - **Power.**
   - Generators make EU, cables carry it and machines use it.
@@ -14,7 +14,7 @@ Play: https://darkpyxlz.github.io/mc/
   - Feeding a cable or machine more voltage than its tier burns the cable or explodes the machine, as in GregTech. You can turn this off in Settings.
 - **Recipes up to MAX.** There are about 390 recipes across 50 machine types: macerating, smelting, alloys, wire and plates, circuits, chemistry, fusion and more, ending at MAX voltage.
 - **Codex.** For every item it shows what makes it, what it is used in and which buildings need it.
-- **Art.** All the textures and icons are original 16×16 pixel art, generated in code in a blocky voxel style. The game uses no image files.
+- **Look.** The world, buildings and menus are clean and mostly white. Items and machine emblems are original 16×16 pixel icons drawn in a blocky, Minecraft-like style. Everything is generated in code; the game uses no image or font files. Shadows can be turned off in Settings if the game runs slowly.
 
 ## Controls
 
@@ -32,7 +32,7 @@ Play: https://darkpyxlz.github.io/mc/
 | 1–9, 0 | Pick a hotbar slot |
 | Shift+1 to Shift+5 | Switch building category |
 | `[` and `]` | Lower or raise the voltage tier |
-| Tab / Shift+Tab, PageUp / PageDown | Change layer |
+| Tab / Shift+Tab, PageUp / PageDown | Go up or down a layer |
 | E | Storage |
 | C | Codex |
 | G | Guide |
@@ -72,12 +72,11 @@ Source files:
 - `src/data.js`: items, recipes, buildings and tiers.
 - `src/world.js`: the grid, placing and removing buildings, and Hub storage.
 - `src/sim.js`: belts, lifts, machines and power networks.
-- `src/art.js` and `src/sprites.js`: the procedural pixel art.
+- `src/art.js` and `src/sprites.js`: the procedural textures and pixel icons.
 - `src/render.js`: the three.js renderer.
 - `src/ui.js` and `src/main.js`: the interface and the controls.
 
 ## Credits
 
-- The font is [Pixelify Sans](https://github.com/eifetx/Pixelify-Sans), under the SIL Open Font License (`fonts/OFL.txt`).
 - Rendering uses [three.js](https://threejs.org/) (MIT).
 - GregFactory is a fan-made game inspired by shapez and the GregTech Minecraft mod. It is not affiliated with either.

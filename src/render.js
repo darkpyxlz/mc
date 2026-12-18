@@ -1,18 +1,21 @@
-// three.js renderer: Minecraft-like voxel look. Grid x -> X, grid y -> Z, layer z -> Y (1 block per layer).
+// three.js renderer: a clean, mostly white world with pixel-icon details.
+// Grid x -> X, grid y -> Z, layer z -> Y (1 block per layer).
 import * as THREE from 'three';
 import { BT, TIER_COLORS, ITEMS } from './data.js';
 import { LAYERS, DIRS, D6, isPowerDevice, devCap } from './world.js';
 import { BELT_SPEED, SPACING, LIFT_TICKS } from './sim.js';
 import * as ART from './art.js';
 
-const SKY = '#9cc4ff';
+const SKY = '#eef1f5';
+const SUN_DIR = new THREE.Vector3(-0.55, 0.75, 0.5).normalize(); // from the south-west, so shadows fall where the camera sees them
 const BLOCK_KINDS = new Set(['machine', 'generator', 'drill', 'splitter', 'filter', 'trash', 'bus_in', 'bus_out', 'transformer', 'battery']);
 const LED_KINDS = new Set(['machine', 'generator', 'drill', 'bus_in', 'bus_out', 'battery']);
 const COL = s => new THREE.Color(s);
-const STATUS_COL = { work: COL('#4cff4c'), nopower: COL('#ff3030'), blocked: COL('#ffc21a'), full: COL('#ffc21a'), idle: COL('#3c3c44'), over: COL('#ff40ff'), off: COL('#1c1c20') };
+const STATUS_COL = { work: COL('#2fd24f'), nopower: COL('#ff3030'), blocked: COL('#ffb81a'), full: COL('#ffb81a'), idle: COL('#9aa3ae'), over: COL('#e040ff'), off: COL('#5a6270') };
 const TIER_COL = TIER_COLORS.map(COL);
+const CABLE_COL = TIER_COLORS.map(c => COL(c).multiplyScalar(0.86));
 const UP = new THREE.Vector3(0, 1, 0);
-const WHITE = COL('#ffffff'), BAD = COL('#ff5050');
+const GOOD = COL('#8fbaff'), BAD = COL('#ff5a5a');
 const CHUNK_R = 7;
 
 function tex(c, o = {}) {
@@ -128,6 +131,8 @@ export class Renderer {
     this.canvas = canvasEl;
     const r = this.r = new THREE.WebGLRenderer({ canvas: canvasEl, antialias: true, powerPreference: 'high-performance' });
     r.setPixelRatio(Math.min(window.devicePixelRatio || 1, 2));
+    r.shadowMap.enabled = true;
+    r.shadowMap.type = THREE.PCFShadowMap;
     this.maxAniso = Math.min(8, r.capabilities.getMaxAnisotropy());
     const scene = this.scene = new THREE.Scene();
     scene.background = COL(SKY);
@@ -136,10 +141,16 @@ export class Renderer {
     this.cam = { x: 0, z: 3, yaw: 0, pitch: 0.98, dist: 24, ty: 0 };
     this.layer = 0;
     this.time = 0;
-    scene.add(new THREE.AmbientLight(0xffffff, 1.73));
-    const sun = new THREE.DirectionalLight(0xffffff, 1.72);
-    sun.position.set(0.35, 1, 0.6);
-    scene.add(sun);
+    // soft, slightly cool fill light plus a warm sun that casts the shadows
+    scene.add(new THREE.AmbientLight(0xf2f5ff, 2.0));
+    const sun = this.sun = new THREE.DirectionalLight(0xfffaf2, 1.6);
+    sun.position.copy(SUN_DIR);
+    sun.castShadow = true;
+    sun.shadow.mapSize.set(2048, 2048);
+    sun.shadow.bias = -0.0004;
+    sun.shadow.normalBias = 0.03;
+    sun.shadow.radius = 2.5;
+    scene.add(sun, sun.target);
 
     this.chunkGeo = new THREE.PlaneGeometry(16, 16).rotateX(-Math.PI / 2);
     this.chunks = new Map();
@@ -152,25 +163,33 @@ export class Renderer {
     // shared textures / materials
     this.beltTopTex = tex(ART.beltTop(), { repeat: true });
     this.beltMats = [new THREE.MeshLambertMaterial({ map: tex(ART.beltSide()) }), new THREE.MeshLambertMaterial({ map: this.beltTopTex })];
-    this.beltGeo = uvBox(1, 0.125, 0.92, [[0, 0, 16, 16], [0, 0, 16, 16], [0, 0, 16, 16], [0, 0, 16, 16], [0, 0, 16, 16], [0, 0, 16, 16]], 16, 16, 0.125, 0);
+    const F = ART.FS, one = [0, 0, F, F];
+    this.beltGeo = uvBox(1, 0.125, 0.92, [one, one, one, one, one, one], F, F, 0.125, 0);
     for (const gr of this.beltGeo.groups) gr.materialIndex = gr.materialIndex === 2 ? 1 : 0;
-    const LR = [[0, 0, 16, 16], [0, 0, 16, 16], [16, 0, 16, 16], [32, 0, 16, 16], [0, 0, 16, 16], [0, 0, 16, 16]];
-    this.liftGeo = uvBox(0.86, 1, 0.86, LR, 48, 16);
+    const LR = [one, one, [F, 0, F, F], [2 * F, 0, F, F], one, one];
+    this.liftGeo = uvBox(0.86, 1, 0.86, LR, 3 * F, F);
     this.liftMats = [false, true].map(up => new THREE.MeshLambertMaterial({ map: tex(ART.liftAtlas(up)), alphaTest: 0.5, side: THREE.DoubleSide }));
     this.cableMat = new THREE.MeshLambertMaterial({ map: tex(ART.cableTex()) });
     this.unitBox = new THREE.BoxGeometry(1, 1, 1);
     this.ledGeo = new THREE.BoxGeometry(0.14, 0.05, 0.14);
     this.ledMat = new THREE.MeshBasicMaterial({ color: 0xffffff });
-    const hs = tex(ART.hubSide(), { repeat: true }), ht = tex(ART.hubTop());
+    const hs = tex(ART.hubSide(), { repeat: true, mip: true }), ht = tex(ART.hubTop(), { mip: true });
     this.hubMats = [new THREE.MeshLambertMaterial({ map: hs }), new THREE.MeshLambertMaterial({ map: ht })];
     this.hubH = -1;
 
-    // grid (building plane of the current layer)
-    const gt = tex(ART.gridTex(), { repeat: true });
+    // tile grid on the current layer, and a frosted floor that fades the layers below when building higher up
+    const gt = new THREE.CanvasTexture(ART.gridTex());
+    gt.colorSpace = THREE.SRGBColorSpace;
+    gt.wrapS = gt.wrapT = THREE.RepeatWrapping;
+    gt.anisotropy = this.maxAniso;
     gt.repeat.set(240, 240);
-    this.grid = new THREE.Mesh(new THREE.PlaneGeometry(240, 240).rotateX(-Math.PI / 2), new THREE.MeshBasicMaterial({ map: gt, transparent: true, depthWrite: false, fog: true }));
+    const plane = new THREE.PlaneGeometry(240, 240).rotateX(-Math.PI / 2);
+    this.gridMat = new THREE.MeshBasicMaterial({ map: gt, transparent: true, opacity: 0.14, depthWrite: false, fog: true });
+    this.grid = new THREE.Mesh(plane, this.gridMat);
     this.grid.renderOrder = 2;
-    scene.add(this.grid);
+    this.frost = new THREE.Mesh(plane, new THREE.MeshBasicMaterial({ color: 0xf7f9fc, transparent: true, opacity: 0.62, depthWrite: false, fog: true }));
+    this.frost.renderOrder = 1;
+    scene.add(this.grid, this.frost);
 
     // items (billboards from the icon atlas)
     const atlas = ART.itemAtlas();
@@ -191,7 +210,7 @@ export class Renderer {
     this.parts = [];
 
     // hover outline + ghost
-    this.sel = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x000000, transparent: true, opacity: 0.8 }));
+    this.sel = new THREE.LineSegments(new THREE.EdgesGeometry(new THREE.BoxGeometry(1, 1, 1)), new THREE.LineBasicMaterial({ color: 0x0969da, transparent: true, opacity: 0.9 }));
     this.sel.visible = false;
     scene.add(this.sel);
     this.ghosts = new Map();
@@ -238,7 +257,18 @@ export class Renderer {
     const far = Math.min(c.dist * 3.2 + 30, CHUNK_R * 16 + 8);
     this.scene.fog.far = far;
     this.scene.fog.near = Math.min(c.dist * 1.3, far * 0.6);
+    // the shadow map covers the area around the view centre, shifted toward the far side of the screen
+    const sh = this.sun.shadow, S = Math.ceil(Math.min(90, c.dist * 1.15 + 8));
+    if (sh.camera.right !== S) {
+      Object.assign(sh.camera, { left: -S, right: S, top: S, bottom: -S, near: 1, far: 260 });
+      sh.camera.updateProjectionMatrix();
+    }
+    const fwd = c.dist * 0.35, step = (2 * S) / sh.mapSize.x;
+    const tx = Math.round((c.x - Math.sin(c.yaw) * fwd) / step) * step, tz = Math.round((c.z - Math.cos(c.yaw) * fwd) / step) * step;
+    this.sun.target.position.set(tx, 0, tz);
+    this.sun.position.set(tx, 0, tz).addScaledVector(SUN_DIR, 120);
   }
+  setShadows(on) { this.sun.castShadow = !!on; }
 
   // ------------------------------------------------------------ picking
   ray(clientX, clientY) {
@@ -304,23 +334,21 @@ export class Renderer {
   }
   makeChunk(cx, cy) {
     const c = ART.canvas(256, 256), x = c.getContext('2d');
+    x.fillStyle = ART.css(ART.GROUND);
+    x.fillRect(0, 0, 256, 256);
     for (let j = 0; j < 16; j++) for (let i = 0; i < 16; i++) {
       const gx = cx * 16 + i, gy = cy * 16 + j;
       const res = this.w.resourceAt(gx, gy);
-      let img;
-      if (res) img = ART.groundTile(res);
-      else {
-        let h = Math.imul(gx, 73856093) ^ Math.imul(gy, 19349663);
-        h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
-        const q = h % 100;
-        img = ART.grassTile(q < 2 ? 4 : q < 4 ? 5 : q < 5 ? 6 : h % 4);
-      }
-      x.drawImage(img, i * 16, j * 16);
+      if (!res) continue;
+      let h = Math.imul(gx, 73856093) ^ Math.imul(gy, 19349663);
+      h = Math.imul(h ^ (h >>> 13), 1274126177) >>> 0;
+      x.drawImage(ART.groundRes(res, h % 4), i * 16, j * 16);
     }
     const t = tex(c, { mip: true });
     t.anisotropy = this.maxAniso;
     const m = new THREE.Mesh(this.chunkGeo, new THREE.MeshLambertMaterial({ map: t }));
     m.position.set(cx * 16 + 7.5, 0, cy * 16 + 7.5);
+    m.receiveShadow = true;
     this.scene.add(m);
     this.chunks.set(cx + ',' + cy, m);
   }
@@ -328,12 +356,13 @@ export class Renderer {
   // ------------------------------------------------------------ static buildings
   blockGeo(h) {
     const k = 'blk' + h;
-    if (!this.geos.has(k)) this.geos.set(k, uvBox(1, h, 1, [[32, 0, 16, 16], [0, 0, 16, 16], [16, 0, 16, 16], [48, 0, 16, 16], [0, 0, 16, 16], [0, 0, 16, 16]], 64, 16, h));
+    const F = ART.FS, side = [0, 0, F, F];
+    if (!this.geos.has(k)) this.geos.set(k, uvBox(1, h, 1, [[2 * F, 0, F, F], side, [F, 0, F, F], [3 * F, 0, F, F], side, side], 4 * F, F, h));
     return this.geos.get(k);
   }
   blockTexture(type, tier) {
     const k = type + '|' + tier;
-    if (!this.mats.has(k)) this.mats.set(k, new THREE.MeshLambertMaterial({ map: tex(ART.blockAtlas(type, tier)) }));
+    if (!this.mats.has(k)) this.mats.set(k, new THREE.MeshLambertMaterial({ map: tex(ART.blockAtlas(type, tier), { mip: true }) }));
     return this.mats.get(k);
   }
   getInst(key, geo, mat, n, colors = false) {
@@ -344,6 +373,7 @@ export class Renderer {
       while (cap < n) cap *= 2;
       const mesh = new THREE.InstancedMesh(geo, mat, cap);
       mesh.frustumCulled = false;
+      mesh.castShadow = mesh.receiveShadow = key !== 'leds';
       if (colors) mesh.instanceColor = new THREE.InstancedBufferAttribute(new Float32Array(cap * 3).fill(1), 3);
       this.scene.add(mesh);
       e = { mesh, cap };
@@ -415,7 +445,7 @@ export class Renderer {
       const armM = this.getInst('carm', this.unitBox, this.cableMat, arms, true);
       let a = 0;
       cables.forEach((c, i) => {
-        const col = TIER_COL[c.tier];
+        const col = CABLE_COL[c.tier];
         setM(nodes, i, c.x, c.z + 0.5, c.y, 0, 0.3, 0.3, 0.3);
         nodes.setColorAt(i, col);
         for (const [dx, dy, dz] of conn[i]) {
@@ -427,7 +457,7 @@ export class Renderer {
     }
     {
       const mesh = this.getInst('leds', this.ledGeo, this.ledMat, leds.length, true);
-      leds.forEach((b, i) => setM(mesh, i, b.x - 0.3, b.z + ART.blockHeight(b.type) + 0.02, b.y - 0.3, 0));
+      leds.forEach((b, i) => setM(mesh, i, b.x - 0.36, b.z + ART.blockHeight(b.type) + 0.02, b.y - 0.36, 0));
       fin(mesh, leds.length);
       this.ledMesh = mesh;
     }
@@ -449,6 +479,7 @@ export class Renderer {
     }
     for (const gr of g.groups) gr.materialIndex = gr.materialIndex === 2 ? 1 : 0;
     this.hub = new THREE.Mesh(g, this.hubMats);
+    this.hub.castShadow = this.hub.receiveShadow = true;
     this.hub.position.set(0, H / 2, 0);
     this.scene.add(this.hub);
   }
@@ -520,10 +551,10 @@ export class Renderer {
       for (let i = 0; i < 14; i++) this.spawn(cx, cy, cz, { v: 0.6, vy: 0.4, life: 1.2, size: 0.18, grow: 0.5, c0: [1, 0.6, 0.2], c1: [0.15, 0.15, 0.15] });
       return;
     }
-    for (let i = 0; i < 46; i++) this.spawn(cx, cy, cz, { spread: 0.9, v: 4, vy: 1.2, vyr: 2.5, g: -2.5, life: 1.2, size: 0.35, grow: 1.4, c0: [1, 0.95, 0.7], c1: [0.32, 0.32, 0.34] });
-    for (let i = 0; i < 20; i++) this.spawn(cx, cy, cz, { spread: 0.6, v: 1, vy: 0.5, life: 2.2, size: 0.6, grow: 1.6, c0: [0.85, 0.85, 0.85], c1: [0.5, 0.5, 0.52], a: 0.75 });
+    for (let i = 0; i < 46; i++) this.spawn(cx, cy, cz, { spread: 0.9, v: 4, vy: 1.2, vyr: 2.5, g: -2.5, life: 1.2, size: 0.35, grow: 1.4, c0: [1, 0.78, 0.3], c1: [0.3, 0.3, 0.33] });
+    for (let i = 0; i < 20; i++) this.spawn(cx, cy, cz, { spread: 0.6, v: 1, vy: 0.5, life: 2.2, size: 0.6, grow: 1.6, c0: [0.5, 0.52, 0.56], c1: [0.68, 0.7, 0.74], a: 0.8 });
   }
-  poof(x, y, z, color = [0.85, 0.85, 0.85]) {
+  poof(x, y, z, color = [0.62, 0.66, 0.72]) {
     for (let i = 0; i < 8; i++) this.spawn(x, z + 0.4, y, { spread: 0.8, v: 1.2, vy: 0.4, life: 0.5, size: 0.16, grow: 0.15, c0: color, c1: color, a: 0.9 });
   }
   ambientFx(dt) {
@@ -534,7 +565,7 @@ export class Renderer {
     for (const b of this.vis.leds) {
       if (b.status !== 'work' || (b.x - c.x) ** 2 + (b.y - c.z) ** 2 > R2) continue;
       if (b.kind === 'generator' && Math.random() < 0.35) {
-        this.spawn(b.x + 0.15, b.z + 1.05, b.y + 0.15, { spread: 0.3, v: 0.15, vy: 0.5, vyr: 0.3, life: 2.4, size: 0.22, grow: 0.5, c0: [0.75, 0.75, 0.75], c1: [0.45, 0.45, 0.47], a: 0.7 });
+        this.spawn(b.x + 0.15, b.z + 1.05, b.y + 0.15, { spread: 0.3, v: 0.15, vy: 0.5, vyr: 0.3, life: 2.4, size: 0.22, grow: 0.5, c0: [0.58, 0.6, 0.64], c1: [0.76, 0.78, 0.82], a: 0.65 });
       } else if (b.kind === 'drill' && Math.random() < 0.25) {
         const res = this.w.resourceAt(b.x, b.y);
         const col = res ? ART.rgb(ITEMS[res].color).map(v => v / 255) : [0.6, 0.5, 0.4];
@@ -572,7 +603,7 @@ export class Renderer {
     const L = this.layer;
     const b = this.w.get(cell.x, cell.y, L);
     s.visible = true;
-    s.material.color.set(mode === 'delete' ? 0xff2020 : 0x000000);
+    s.material.color.set(mode === 'delete' ? 0xe5352b : 0x0969da);
     if (b && b.kind === 'hub') { const H = this.hubH; s.position.set(0, H / 2, 0); s.scale.set(3.02, H + 0.02, 3.02); return; }
     if (b && b.kind === 'lift') {
       const lo = Math.min(b.z, b.outZ), hi = Math.min(Math.max(b.z, b.outZ), L);
@@ -619,7 +650,7 @@ export class Renderer {
     g.visible = true;
     g.position.set(cell.x, this.layer + g.userData.y, cell.y);
     g.rotation.y = (-tool.dir * Math.PI) / 2;
-    const col = BT[tool.type].kind === 'cable' && ok ? TIER_COL[tool.tier] : ok ? WHITE : BAD;
+    const col = BT[tool.type].kind === 'cable' && ok ? TIER_COL[tool.tier] : ok ? GOOD : BAD;
     g.traverse(m => { if (m.material) for (const mm of [].concat(m.material)) mm.color.copy(col); });
   }
 
@@ -634,8 +665,11 @@ export class Renderer {
     this.updateItems(alpha);
     this.ambientFx(dt);
     this.updateParticles(dt);
-    this.grid.visible = showGrid || this.layer > 0;
-    this.grid.position.set(Math.round(this.cam.x) + 0.5, this.layer + 0.003, Math.round(this.cam.z) + 0.5);
+    const up = this.layer > 0;
+    this.gridMat.opacity = up ? 0.3 : showGrid ? 0.2 : 0.11;
+    this.grid.position.set(Math.round(this.cam.x) + 0.5, this.layer + 0.004, Math.round(this.cam.z) + 0.5);
+    this.frost.visible = up;
+    this.frost.position.set(this.grid.position.x, this.layer + 0.002, this.grid.position.z);
     this.r.render(this.scene, this.camera);
   }
 }
