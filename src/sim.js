@@ -325,7 +325,11 @@ export function buildNetworks(w, L = w.getLists()) {
   w.powerDirty = false;
   const netOf = new Map();
   const nets = [];
-  for (const c of L.cables) {
+  // Touching powered buildings pass power to each other like a cable (transformers excepted:
+  // they keep their sides apart so voltages stay separate).
+  const conducts = b => b.kind === 'cable' || (b.kind !== 'transformer' && isPowerDevice(b));
+  const seeds = [...L.cables, ...L.power.filter(conducts)];
+  for (const c of seeds) {
     if (netOf.has(c)) continue;
     const net = { id: nets.length, cables: [], gens: [], sinks: [], bats: [], trIn: [], trOut: [], vt: -1, supply: 0, demand: 0, maxTier: -1 };
     nets.push(net);
@@ -333,27 +337,23 @@ export function buildNetworks(w, L = w.getLists()) {
     netOf.set(c, net);
     while (stack.length) {
       const cur = stack.pop();
-      net.cables.push(cur);
-      for (const [dx, dy, dz] of D6) {
-        const n = w.get(cur.x + dx, cur.y + dy, cur.z + dz);
-        if (n && n.kind === 'cable' && !netOf.has(n)) { netOf.set(n, net); stack.push(n); }
+      if (cur.kind === 'cable') net.cables.push(cur);
+      for (const [cx, cy, cz] of [[cur.x, cur.y, cur.z]]) for (const [dx, dy, dz] of D6) {
+        const n = w.get(cx + dx, cy + dy, cz + dz);
+        if (n && n !== cur && conducts(n) && !netOf.has(n)) { netOf.set(n, net); stack.push(n); }
       }
     }
   }
+  const role = (p, i) => p.kind === 'generator' ? 'gens' : p.kind === 'battery' ? 'bats' : p.kind === 'transformer' ? (i === p.dir ? 'trOut' : 'trIn') : 'sinks';
   for (const p of L.power) {
     p.nets = [];
+    const join = (net, r) => { if (!net[r].includes(p)) net[r].push(p); if (!p.nets.includes(net)) p.nets.push(net); };
+    if (netOf.has(p)) { join(netOf.get(p), role(p, -1)); continue; }
     for (let i = 0; i < 6; i++) {
       const [dx, dy, dz] = D6[i];
       const n = w.get(p.x + dx, p.y + dy, p.z + dz);
-      if (!n || n.kind !== 'cable') continue;
-      const net = netOf.get(n);
-      let role;
-      if (p.kind === 'generator') role = 'gens';
-      else if (p.kind === 'battery') role = 'bats';
-      else if (p.kind === 'transformer') role = (i === p.dir) ? 'trOut' : 'trIn';
-      else role = 'sinks';
-      if (!net[role].includes(p)) net[role].push(p);
-      if (!p.nets.includes(net)) p.nets.push(net);
+      if (!n || !netOf.has(n)) continue;
+      join(netOf.get(n), role(p, i));
     }
   }
   for (const net of nets) {

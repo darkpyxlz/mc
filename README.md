@@ -16,7 +16,7 @@ Play: https://darkpyxlz.github.io/mc/
 - **Electric Blast Furnace.** A multiblock: the controller has a 3×3×3 structure behind it, with 18 heat-proof casings and a ring of 8 heating coils. The furnace runs at the heat of its coolest coil (1,800 K for cupronickel, up to 10,800 K), and each recipe needs a minimum heat. Click the controller to see what is missing and build it in one go. Early steel comes from the Primitive Blast Furnace, which needs no power.
 - **The Hub is storage.** Everything that reaches the Hub is stored there. Every building you place is paid for from that storage, and picking a building up refunds it.
 - **Power.**
-  - Generators make EU, cables carry it and machines use it.
+  - Generators make EU, cables carry it and machines use it. A cable on the layer above powers the machine right under it (shown by a little plug on top), and powered buildings that touch share power with no cable at all.
   - Every cable and machine has a voltage tier. Transformers step voltage up or down, and battery buffers store any surplus.
   - Feeding a cable or machine more voltage than its tier burns the cable or explodes the machine, as in GregTech. You can turn this off in Settings.
 - **Recipes up to MAX.** There are about 400 recipes across 42 machines and generators: macerating, smelting, alloys, wire and plates, circuits, chemistry, fusion and more, ending at MAX voltage. The recipes are GregTech-style, not copies of the mod's.

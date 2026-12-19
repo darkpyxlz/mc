@@ -446,7 +446,7 @@ export class Renderer {
     const w = this.w, L = this.layer;
     this.builtRev = w.rev; this.builtLayer = L;
     for (const e of this.inst.values()) e.used = false;
-    const groups = new Map(), belts = [], lifts = [[], []], cables = [], leds = [], routers = [], liftList = [], pipes = [], tanks = [];
+    const plugs = [], groups = new Map(), belts = [], lifts = [[], []], cables = [], leds = [], routers = [], liftList = [], pipes = [], tanks = [];
     for (const b of w.buildings) {
       if (b.kind === 'hub') continue;
       if (b.kind === 'lift') {
@@ -455,6 +455,7 @@ export class Renderer {
         if (segs.length) liftList.push(b);
         continue;
       }
+      if (b.kind === 'cable' && b.z === L + 1) plugs.push(b);
       if (b.z > L) continue;
       if (b.kind === 'belt') belts.push(b);
       else if (b.kind === 'cable') cables.push(b);
@@ -549,11 +550,25 @@ export class Renderer {
         setM(nodes, i, c.x, c.z + 0.5, c.y, 0, 0.3, 0.3, 0.3);
         nodes.setColorAt(i, col);
         for (const [dx, dy, dz] of conn[i]) {
-          setM(armM, a, c.x + dx * 0.33, c.z + 0.5 + dz * 0.33, c.y + dy * 0.33, 0, dx ? 0.34 : 0.24, dz ? 0.34 : 0.24, dy ? 0.34 : 0.24);
+          if (dz < 0) { // reach right down to the top of what it powers on the layer below
+            const below = w.get(c.x, c.y, c.z - 1), top = c.z - 1 + (below ? this.heightOf(below) : 1);
+            const lo = Math.min(top, c.z + 0.5), len = c.z + 0.5 - lo;
+            setM(armM, a, c.x, lo + len / 2, c.y, 0, 0.24, Math.max(0.05, len), 0.24);
+          } else setM(armM, a, c.x + dx * 0.33, c.z + 0.5 + dz * 0.33, c.y + dy * 0.33, 0, dx ? 0.34 : 0.24, dz ? 0.34 : 0.24, dy ? 0.34 : 0.24);
           armM.setColorAt(a++, col);
         }
       });
       fin(nodes, cables.length); fin(armM, arms);
+    }
+    { // plugs: a cable on the hidden layer just above powers what is under it, so show a stub on top
+      const list = plugs.filter(c => { const n = w.get(c.x, c.y, c.z - 1); return n && (n.kind === 'cable' || isPowerDevice(n)); });
+      const pm = this.getInst('cplug', this.unitBox, this.cableMat, list.length, true);
+      list.forEach((c, i) => {
+        const n = w.get(c.x, c.y, c.z - 1), top = n.z + this.heightOf(n);
+        setM(pm, i, c.x, top + 0.18, c.y, 0, 0.22, 0.36, 0.22);
+        pm.setColorAt(i, CABLE_COL[c.tier]);
+      });
+      fin(pm, list.length);
     }
     {
       const mesh = this.getInst('leds', this.ledGeo, this.ledMat, leds.length, true);

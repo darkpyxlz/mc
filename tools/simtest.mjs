@@ -316,5 +316,19 @@ function findRes(w, id, near = [0, 0]) {
   ok(m.get(90, 60, 0).type === 'ebf' && !m.get(90, 60, 0).rec && m.get(90, 60, 0).lock == null, 'an electric blast furnace becomes an EBF controller, dropping old recipe numbers');
   ok(m.get(68, 60, 0).type === 'blast_furnace' && !m.get(70, 60, 0).rec, 'a ULV one stays a primitive blast furnace');
 }
+// 12) touching machines share power without cables; a cable on layer 2 powers the machine below it
+{
+  const w = new World(5);
+  const b = w.place('coal_boiler', 0, 200, 200, 0, 0, { free: true }); b.buf.coal = 4;
+  const f = w.place('furnace', 0, 201, 200, 0, 0, { free: true }); f.buf.iron_ore = 2;
+  const g = w.place('furnace', 0, 202, 200, 0, 0, { free: true }); g.buf.iron_ore = 2;
+  w.place('trash', 0, 203, 200, 0, 0, { free: true });
+  w.place('cable', 0, 202, 200, 1, 0, { free: true }); w.place('cable', 0, 202, 201, 1, 0, { free: true });
+  const h = w.place('furnace', 0, 202, 201, 0, 0, { free: true }); h.buf.iron_ore = 2;
+  w.place('trash', 0, 203, 201, 0, 0, { free: true });
+  run(w, 10);
+  ok(f.status !== 'nopower' && g.status !== 'nopower', `a boiler powers touching furnaces with no cable (${f.status}, ${g.status})`);
+  ok(h.status !== 'nopower', `a layer-2 cable carries power down to the furnace under it (${h.status})`);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall sim tests passed');
 process.exit(fails ? 1 : 0);
