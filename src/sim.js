@@ -6,7 +6,7 @@ export const TPS = 20;
 export const BELT_SPEED = 2.5 / TPS; // tiles per tick
 export const SPACING = 0.5;
 export const LIFT_TICKS = 10;
-const OUT_MAX = 8;
+const OUT_MAX = Infinity; // machines keep working and store their output until it can leave
 
 export const drillTicks = t => Math.max(1, Math.round(30 / 2 ** t));
 export const drillEut = t => (t >= 1 ? V[t] / 8 : 0);
@@ -82,24 +82,16 @@ export function fluidPull(b, id, want) {
 export function accepts(w, t, item, fromDir, z) {
   switch (t.kind) {
     case 'hub': case 'trash': return true;
-    case 'belt': {
-      if (fromDir === opp(t.dir)) return false;
-      if (t.items.length >= 2) return false;
-      const p0 = fromDir === t.dir ? 0 : 0.5;
-      for (const it of t.items) if (Math.abs(it.p - p0) < SPACING - 1e-6) return false;
-      return true;
-    }
-    case 'lift': return z === t.z && fromDir !== opp(t.dir) && t.q.length < 3;
+    case 'belt': return fromDir !== opp(t.dir); // belts are instant and never full
+    case 'lift': return z === t.z && fromDir !== opp(t.dir);
     case 'splitter': case 'filter': return fromDir === t.dir && !t.held;
     case 'bus_in': return t.energy >= busCost(t.tier);
     case 'machine': case 'generator': {
       if (isFluid(item)) return false;
-      let cap = 0;
-      for (const r of recipeList(t)) {
-        if (r.i[item]) cap = Math.max(cap, r.i[item] * 2);
-        if (r.c && r.c[item]) cap = Math.max(cap, 1);
-      }
-      return cap > 0 && (t.buf[item] || 0) < cap;
+      // machines store any amount of every input their recipes use (catalysts: just one)
+      let use = false, cat = false;
+      for (const r of recipeList(t)) { if (r.i[item]) use = true; if (r.c && r.c[item]) cat = true; }
+      return use || (cat && !(t.buf[item] > 0));
     }
     default: return false;
   }
@@ -108,18 +100,29 @@ function insert(w, t, item, fromDir) {
   switch (t.kind) {
     case 'hub': w.deliver(item, 1); return;
     case 'trash': return;
-    case 'belt': {
-      const side = fromDir !== t.dir;
-      t.items.push({ it: item, p: side ? 0.5 : 0, s: side });
-      t.items.sort((a, b) => b.p - a.p);
-      return;
-    }
-    case 'lift': t.q.push({ it: item, t: 0 }); return;
+    case 'belt': case 'lift': flow(w, t, item); return;
     case 'splitter': case 'filter': t.held = item; return;
     case 'bus_in': t.energy -= busCost(t.tier); w.deliver(item, 1); return;
     case 'machine': case 'generator': t.buf[item] = (t.buf[item] || 0) + 1; return;
   }
 }
+// Conveyors are instant, like item pipes: an item runs down the whole line in one tick and goes
+// into whatever the line feeds. If that will not take it, it waits on the last conveyor (no limit).
+function next(w, c) { const [dx, dy] = DIRS[c.dir], z = c.kind === 'lift' ? c.outZ : c.z; return [c.x + dx, c.y + dy, z]; }
+function travel(w, from, item) { // returns the conveyor the item ends up waiting on, or null once delivered
+  let cur = from;
+  for (let n = 0; n < 4096; n++) {
+    const [x, y, z] = next(w, cur), t = w.get(x, y, z);
+    if (!t || !accepts(w, t, item, cur.dir, z)) return cur;
+    if (t.kind === 'belt' || t.kind === 'lift') { cur = t; continue; }
+    insert(w, t, item, cur.dir);
+    return null;
+  }
+  return cur;
+}
+const wait = (c, item) => { if (c.kind === 'lift') c.q.push({ it: item, t: LIFT_TICKS }); else c.items.push({ it: item, p: 1 }); };
+function flow(w, c, item) { const at = travel(w, c, item); if (at) wait(at, item); }
+
 // push an item from (x,y,z) in direction dir
 export function push(w, x, y, z, dir, item) {
   const [dx, dy] = DIRS[dir];
@@ -146,27 +149,39 @@ export function step(w) {
 
 function beltTick(w, b) {
   const its = b.items;
-  if (!its.length) return;
-  for (let i = 0; i < its.length; i++) {
-    const it = its[i];
-    const limit = i === 0 ? 1 : its[i - 1].p - SPACING;
-    const np = Math.min(limit, it.p + BELT_SPEED);
-    if (np > it.p) it.p = np;
+  while (its.length) {
+    const at = travel(w, b, its[0].it);
+    if (at === b) break;
+    const it = its.shift();
+    if (at) wait(at, it.it);
   }
-  if (its[0].p >= 1 && push(w, b.x, b.y, b.z, b.dir, its[0].it)) its.shift();
 }
 
 function liftTick(w, b) {
-  for (const q of b.q) if (q.t < LIFT_TICKS) q.t++;
-  if (b.q.length && b.q[0].t >= LIFT_TICKS && push(w, b.x, b.y, b.outZ, b.dir, b.q[0].it)) b.q.shift();
+  const q = b.q;
+  while (q.length) {
+    const at = travel(w, b, q[0].it);
+    if (at === b) break;
+    const it = q.shift();
+    if (at) wait(at, it.it);
+  }
 }
 
+// does a machine still want more of this item (less than two crafts' worth on hand)? Other buildings always do.
+function hungry(t, item) {
+  if (t.kind !== 'machine' && t.kind !== 'generator') return true;
+  let cap = 0;
+  for (const r of recipeList(t)) if (r.i[item]) cap = Math.max(cap, r.i[item] * 2);
+  return (t.buf[item] || 0) < cap;
+}
 function routerTick(w, b) {
   if (!b.held) return;
   if (b.kind === 'splitter') {
     const outs = [b.dir, (b.dir + 3) % 4, (b.dir + 1) % 4];
-    for (let i = 0; i < 3; i++) {
+    // first pass: skip machines that already hold two crafts' worth, so one machine cannot hoard a line
+    for (const fair of [true, false]) for (let i = 0; i < 3; i++) {
       const k = (b.rr + i) % 3;
+      if (fair) { const [dx, dy] = DIRS[outs[k]], t = w.get(b.x + dx, b.y + dy, b.z); if (t && !hungry(t, b.held)) continue; }
       if (push(w, b.x, b.y, b.z, outs[k], b.held)) { b.held = null; b.rr = (k + 1) % 3; return; }
     }
   } else {

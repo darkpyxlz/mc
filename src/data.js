@@ -490,9 +490,9 @@ G('eternity_core', 1, '');
 //       | pipe | tank | pump | casing | coil
 export const BT = {};
 function B(type, def) { BT[type] = { type, ...def }; }
-B('belt', { name: 'Conveyor Belt', cat: 'logistics', kind: 'belt', free: true, desc: 'Moves items forward. Accepts items from the back and both sides. Drag to draw a line.' });
-B('lift_up', { name: 'Lift (Up)', cat: 'logistics', kind: 'lift', up: true, free: true, desc: 'Takes items in on this layer and outputs them one layer up, in the arrow direction. 2 blocks tall.' });
-B('lift_down', { name: 'Lift (Down)', cat: 'logistics', kind: 'lift', up: false, free: true, desc: 'Takes items in on this layer and outputs them one layer down, in the arrow direction. 2 blocks tall.' });
+B('belt', { name: 'Conveyor Belt', cat: 'logistics', kind: 'belt', free: true, desc: 'Moves items forward instantly, like an item pipe: an item crosses the whole line in one tick. Accepts items from the back and both sides. If the end of the line is full, items wait there, with no limit. Drag to draw a line.' });
+B('lift_up', { name: 'Lift (Up)', cat: 'logistics', kind: 'lift', up: true, free: true, desc: 'Takes items in on this layer and outputs them one layer up, in the arrow direction, instantly. 2 blocks tall.' });
+B('lift_down', { name: 'Lift (Down)', cat: 'logistics', kind: 'lift', up: false, free: true, desc: 'Takes items in on this layer and outputs them one layer down, in the arrow direction, instantly. 2 blocks tall.' });
 B('splitter', { name: 'Splitter', cat: 'logistics', kind: 'splitter', free: true, desc: 'Takes items from the back and spreads them over front, left and right.' });
 B('filter', { name: 'Filter', cat: 'logistics', kind: 'filter', free: true, desc: 'Items matching the filter go forward, everything else to the sides. Click it (no tool selected) to choose the item.' });
 B('trash', { name: 'Trash Can', cat: 'logistics', kind: 'trash', free: true, desc: 'Voids every item it receives.' });

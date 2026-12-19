@@ -9,6 +9,7 @@ Play: https://darkpyxlz.github.io/mc/
 - **Five layers, like shapez 2.** The ground layer holds the ore deposits, so drills go there. Press Tab to go up (Shift+Tab to go down) and build on the four layers above it. Lifts carry items up and down one layer at a time, and cables and pipes connect straight up and down between layers. When you build higher up, the layers below show through frosted floors, and fade more the deeper they are.
 - **2D view.** Press V, or the 2D view button, to look straight down at the current layer with north always up. It is the same game without perspective, for when 3D is hard to follow. Lifts show a dot on top if they go up and a cross if they go down.
 - **Fluids.** Water, oil, gases and plasma are fluids, counted in litres, and they never ride belts.
+- **Instant logistics.** Belts and lifts move items instantly, like item pipes: an item crosses a whole line in one tick. Machines store any amount of the inputs their recipes use, so a line never clogs because one ingredient is missing, and splitters share items fairly between the machines they feed.
   - Pumps sit on water or crude oil deposits and fill the pipes they touch.
   - Joined pipes and tanks form one network that holds one fluid. A pipe that would mix two fluids can't be placed.
   - Machines pull their fluid inputs from the pipes they touch, and push their fluid outputs into a network that already holds that fluid, or else into an empty one.

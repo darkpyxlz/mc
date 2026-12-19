@@ -3,7 +3,8 @@
 import * as THREE from 'three';
 import { BT, TIER_COLORS, ITEMS } from './data.js';
 import { LAYERS, DIRS, D6, isPowerDevice, isFluidDevice, devCap, ebfCells } from './world.js';
-import { BELT_SPEED, SPACING, LIFT_TICKS } from './sim.js';
+import { BELT_SPEED } from './sim.js';
+
 import * as ART from './art.js';
 
 const SKY = '#eef1f5';
@@ -688,24 +689,17 @@ export class Renderer {
       U[n * 2] = (i % cols) / cols; U[n * 2 + 1] = 1 - (Math.floor(i / cols) + 1) / rows;
       n++;
     };
+    // conveyors are instant: only items waiting at the end of a line are drawn (up to three)
     for (const b of this.vis.belts) {
       const its = b.items;
       if (!its.length) continue;
       const [dx, dy] = DIRS[b.dir];
-      for (let i = 0; i < its.length; i++) {
-        const it = its[i];
-        const lim = i === 0 ? 1 : its[i - 1].p - SPACING;
-        const p = Math.max(it.p, Math.min(lim, it.p + alpha * BELT_SPEED));
-        add(it.it, b.x + dx * (p - 0.5), b.z + 0.36, b.y + dy * (p - 0.5));
+      for (let i = 0; i < Math.min(3, its.length); i++) {
+        const p = 0.8 - i * 0.3;
+        add(its[i].it, b.x + dx * (p - 0.5), b.z + 0.36, b.y + dy * (p - 0.5));
       }
     }
-    for (const b of this.vis.lifts) {
-      for (const q of b.q) {
-        const f = Math.min(1, (q.t + alpha) / LIFT_TICKS);
-        const y = b.z + 0.42 + (b.outZ - b.z) * f;
-        if (y < L + 1) add(q.it, b.x, y, b.y);
-      }
-    }
+    for (const b of this.vis.lifts) if (b.q.length && b.outZ < L + 1) add(b.q[0].it, b.x, b.outZ + 0.42, b.y);
     for (const b of this.vis.routers) if (b.held) add(b.held, b.x, b.z + 0.72, b.y);
     bb.commit(n);
   }

@@ -11,7 +11,7 @@ function work() { while (queue.length) { const j = queue[0]; if (j.f()) { queue.
 
 // lay out every bus first, so drill belts never cut through a future bus
 const N = makeBus('north', [0, -1], 1, 12);
-const S = makeBus('south', [0, 1], 3, 12);
+const S = makeBus('south', [0, 1], 3, 13);
 // Phase 1: ULV basics
 const W = makeBus('west', [-1, 0], 0, 5);
 for (const [t, o] of [['coal_boiler', 'coal'], ['furnace', 'iron_ingot'], ['blast_furnace', 'steel_ingot'], ['forge_hammer', 'iron_plate'], ['forge_hammer', 'steel_plate']]) M(W, t, o);
@@ -29,7 +29,7 @@ for (const [t, o] of [['coal_boiler', 'coal'], ['coal_boiler', 'coal'], ['extrac
   ['assembler', 'resin_board'], ['assembler', 'resistor'], ['assembler', 'vacuum_tube'], ['assembler', 'tin_cable'], ['assembler', 'electronic_circuit'], ['coal_boiler', 'coal']]) M(N, t, o);
 for (const r of ['coal', 'rubber_log', 'copper_ore', 'copper_ore', 'tin_ore', 'sand', 'redstone_ore']) Dr(N, r);
 for (const [t, o] of [['coal_boiler', 'coal'], ['coal_boiler', 'coal'], ['furnace', 'iron_ingot'], ['furnace', 'iron_ingot'], ['blast_furnace', 'steel_ingot'], ['blast_furnace', 'steel_ingot'],
-  ['blast_furnace', 'steel_ingot'], ['furnace', 'tin_ingot'], ['extractor', 'raw_rubber'], ['compressor', 'rubber_sheet'], ['forge_hammer', 'steel_plate'], ['lathe', 'steel_rod'], ['lathe', 'iron_rod'],
+  ['blast_furnace', 'steel_ingot'], ['blast_furnace', 'steel_ingot'], ['blast_furnace', 'steel_ingot'], ['furnace', 'tin_ingot'], ['extractor', 'raw_rubber'], ['compressor', 'rubber_sheet'], ['lathe', 'steel_rod'], ['forge_hammer', 'steel_plate'], ['lathe', 'iron_rod'],
   ['polarizer', 'iron_magnet'], ['wiremill', 'tin_wire'], ['assembler', 'tin_cable'], ['assembler', 'motor_lv'], ['assembler', 'piston_lv'], ['assembler', 'conveyor_lv'],
   ['assembler', 'robot_arm_lv'], ['assembler', 'hull_lv'], ['coal_boiler', 'coal']]) M(S, t, o);
 for (const r of ['coal', 'coal', 'iron_ore', 'iron_ore', 'tin_ore', 'rubber_log']) Dr(S, r);

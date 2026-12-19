@@ -345,5 +345,24 @@ function findRes(w, id, near = [0, 0]) {
   const m = World.deserialize(w.serialize({})).world;
   ok(m.made.copper_ingot === 16, 'delivered counts survive save and load');
 }
+// 14) instant belts, unlimited machine storage, fair splitters
+{
+  const w = new World(7);
+  for (let x = 2; x <= 60; x++) w.place('belt', 0, x, 0, 0, 2, { free: true });
+  w.get(60, 0, 0).items.push({ it: 'iron_ore', p: 0 });
+  run(w, 0.05);
+  ok(w.made.iron_ore === 1, 'an item crosses a 59-belt line into the Hub in one tick');
+  const a = w.place('alloy_smelter', 0, 300, 300, 0, 0, { free: true });
+  w.place('belt', 0, 299, 300, 0, 0, { free: true });
+  for (let i = 0; i < 100; i++) w.get(299, 300, 0).items.push({ it: 'copper_ingot', p: 1 });
+  run(w, 1);
+  ok(a.buf.copper_ingot === 100 && !w.get(299, 300, 0).items.length, 'a machine takes in 100 copper ingots with no tin, so the belt never clogs');
+  const sp = w.place('splitter', 0, 400, 400, 0, 0, { free: true });
+  const m1 = w.place('furnace', 0, 400, 399, 0, 0, { free: true }), m2 = w.place('furnace', 0, 400, 401, 0, 0, { free: true });
+  w.place('belt', 0, 399, 400, 0, 0, { free: true });
+  for (let i = 0; i < 40; i++) w.get(399, 400, 0).items.push({ it: 'iron_ore', p: 1 });
+  run(w, 3);
+  ok(Math.abs((m1.buf.iron_ore || 0) - (m2.buf.iron_ore || 0)) <= 2, `a splitter shares items fairly between two machines (${m1.buf.iron_ore}, ${m2.buf.iron_ore})`);
+}
 console.log(fails ? `\n${fails} FAILED` : '\nall sim tests passed');
 process.exit(fails ? 1 : 0);
