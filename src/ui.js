@@ -3,6 +3,7 @@ import { ITEMS, BT, TIER_IDS, TIER_COLORS, V, fmt, RECIPES, MADE_BY, USED_IN, BU
 import { LAYERS, devCap, trIn, trOut, isPowerDevice, pipeRate, pipeCap, tankCap } from './world.js';
 import { drillTicks, drillEut, busInterval, busCost, busFluid, pumpRate, candidates, TPS } from './sim.js';
 import * as ART from './art.js';
+import { QUESTS, QUEST_TIERS, progress, updateQuests, nextQuest } from './quests.js';
 
 const $ = (s, r = document) => r.querySelector(s);
 export const esc = s => String(s).replace(/[&<>"]/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;' }[c]));
@@ -43,7 +44,7 @@ const CONTROLS = [
   ['Right click / drag', 'Remove buildings (fully refunded)'], ['Middle drag / Alt+drag', 'Rotate the camera'], ['Mouse wheel', 'Zoom'],
   ['WASD / arrows', 'Move the camera'], ['R / Shift+R', 'Rotate the tool, or the hovered building'], ['Q', 'Copy the hovered building'],
   ['1-9, 0', 'Pick a building from the current tab'], [`Shift+1-${CATEGORIES.length}`, 'Switch tab'], ['[ and ]', 'Lower / raise the tier'],
-  ['Tab / Shift+Tab', 'Next / previous layer'], ['V', 'Switch between the 3D view and the flat 2D view'], ['E', 'Hub storage'], ['C', 'Codex'], ['G', 'This guide'], ['H', 'Jump back to the Hub'], ['Esc', 'Cancel tool / close'],
+  ['Tab / Shift+Tab', 'Next / previous layer'], ['V', 'Switch between the 3D view and the flat 2D view'], ['E', 'Hub storage'], ['C', 'Codex'], ['G', 'This guide'], ['J', 'Quest book'], ['H', 'Jump back to the Hub'], ['Esc', 'Cancel tool / close'],
 ];
 
 export class UI {
@@ -81,6 +82,7 @@ export class UI {
       if (!this.el.tip.classList.contains('hidden')) this.placeTip(e.clientX, e.clientY);
     });
     $('#menu').addEventListener('click', e => { const b = e.target.closest('[data-open]'); if (b) this.toggle(b.dataset.open); });
+    this.el.info.addEventListener('click', e => { if (e.target.closest('[data-open]')) this.toggle('quests'); });
     this.el.tabs.addEventListener('click', e => { const t = e.target.closest('[data-cat]'); if (t) G.setCat(t.dataset.cat); });
     this.el.hotbar.addEventListener('click', e => { const s = e.target.closest('[data-sel]'); if (s) G.selectTool(s.dataset.sel); });
     this.el.tiers.addEventListener('click', e => { const s = e.target.closest('[data-tiersel]'); if (s) G.setTier(+s.dataset.tiersel); });
@@ -264,17 +266,24 @@ export class UI {
     const where = DIRLESS.has(d.kind) ? '' : d.multi ? `· front faces ${'ESWN'[tool.dir]}, the structure goes behind it ` : `· output faces ${'ESWN'[tool.dir]} `;
     this.set(this.el.toolinfo, `<div><b>${esc(bname(tool.type, tool.tier))}</b> <span class="d">${where}· layer ${G.r.layer + 1}</span></div>${costH}<div class="keys">R rotate · [ ] tier · Q copy · right-click remove · Tab layer · Esc cancel</div>`);
   }
+  questLine() {
+    const x = nextQuest(this.G.questsDone);
+    if (!x) return '<div class="qline" data-open="quests"><span class="k">Quest</span>All done!</div>';
+    const p = progress(this.G.w, x);
+    return `<div class="qline" data-open="quests" data-tipx="${esc(x.text)} [J]"><span class="k">Next</span><b>${esc(x.title)}</b> <span class="muted">${Math.round(p.frac * 100)}%</span></div>`;
+  }
   renderInfo() {
     const w = this.G.w, { k: kinds, n: total } = this.storageSum();
     let gen = 0, use = 0;
     for (const n of w.nets) { gen += n.supply || 0; use += n.used || 0; }
     const mt = this.G.maxTier();
-    this.set(this.el.info, `<div><span class="k">Hub</span><b>${fmt(total)}</b> items · ${kinds} kinds</div><div><span class="k">Power</span><b class="g">${fmt(use)}</b> / ${fmt(gen)} EU/t</div><div><span class="k">Tier</span>${tierLabel(mt)} · ${w.buildings.size - 1} buildings</div>`);
+    this.set(this.el.info, `<div><span class="k">Hub</span><b>${fmt(total)}</b> items · ${kinds} kinds</div><div><span class="k">Power</span><b class="g">${fmt(use)}</b> / ${fmt(gen)} EU/t</div><div><span class="k">Tier</span>${tierLabel(mt)} · ${w.buildings.size - 1} buildings</div>${this.questLine()}`);
   }
   tick() {
     this.n++;
     this.renderHotbar(); this.renderTiers(); this.renderToolInfo(); this.renderInfo();
     if (this.panel === 'machine') this.updateMachine();
+    if (this.n % 8 === 0) this.checkQuests();
     if (this.panel === 'storage' && this.n % 4 === 0) this.renderStorageGrid();
     if (this.n % 2 === 0) this.drawMinimap();
     if (this.uiTip && !document.body.contains(this.uiTip)) this.uiTip = document.elementFromPoint(this.mx, this.my)?.closest?.('[data-item],[data-bld],[data-tipx]') || null;
@@ -326,6 +335,7 @@ export class UI {
       case 'storage': this.openStorage(); break;
       case 'codex': this.openCodex(arg); break;
       case 'guide': this.openGuide(arg); break;
+      case 'quests': this.openQuests(); break;
       case 'settings': this.openSettings(); break;
       case 'machine': this.openMachine(arg); break;
     }
@@ -509,6 +519,35 @@ export class UI {
       h += `<div class="row"><div class="cost">${Object.entries(cost).map(([k, n]) => slot(k, n, { red: w.count(k) < n, one: true })).join('')}</div><button class="btn${short || b.wrong.length ? '' : ' on'}" data-act="buildstruct">Build missing blocks</button></div>`;
     }
     this.set(el, h);
+  }
+
+  // ------------------------------------------------------------ quest book
+  checkQuests() {
+    const done = this.G.questsDone;
+    const fresh = updateQuests(this.G.w, done);
+    if (fresh.length) this.toast(`<div><div class="tt">Quest${fresh.length > 1 ? 's' : ''} complete!</div>${fresh.slice(0, 3).map(x => esc(x.title)).join(', ')}${fresh.length > 3 ? ` and ${fresh.length - 3} more` : ''}</div>`, 'quest');
+    if (this.panel === 'quests' && this.n % 16 === 0) this.openQuests(true);
+  }
+  questGoals(x) {
+    return progress(this.G.w, x).parts.map(([h, n, label]) => `<span class="qg${h >= n ? ' ok' : ''}">${h}/${n} ${esc(label)}</span>`).join('');
+  }
+  openQuests(refresh) {
+    const done = this.G.questsDone, next = nextQuest(done);
+    const sc = refresh && this.el.panel.querySelector('.pb') ? this.el.panel.querySelector('.pb').scrollTop : null;
+    let h = this.header('Quest book') + `<div class="pb"><p class="muted">${done.size} of ${QUESTS.length} quests done. Quests tick themselves off when your factory has delivered the items to the Hub (the starter kit does not count) or the buildings are placed. The next one is also shown under the Hub info on the left.</p>`;
+    for (const t of QUEST_TIERS) {
+      const list = QUESTS.filter(x => x.tier === t), n = list.filter(x => done.has(x.id)).length;
+      const open = next && next.tier === t;
+      h += `<details class="qch"${open ? ' open' : ''}><summary>${tierLabel(t)} <span class="muted">${n}/${list.length}</span>${n === list.length ? ' <span class="g">✓</span>' : ''}</summary>`;
+      for (const x of list) {
+        const ok = done.has(x.id), p = ok ? 1 : progress(this.G.w, x).frac;
+        h += `<div class="quest${ok ? ' done' : ''}${x === next ? ' next' : ''}"><div class="qt">${ok ? '✓ ' : x === next ? '➜ ' : ''}${esc(x.title)}</div><div class="qx">${esc(x.text)}</div>`
+          + (ok ? '' : `<div class="qgs">${this.questGoals(x)}</div><div class="qbar"><i style="width:${Math.round(p * 100)}%"></i></div>`) + `</div>`;
+      }
+      h += `</details>`;
+    }
+    this.el.panel.innerHTML = h + `</div>`;
+    if (sc != null) this.el.panel.querySelector('.pb').scrollTop = sc;
   }
 
   openGuide() {

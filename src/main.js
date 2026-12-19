@@ -11,6 +11,7 @@ const G = (window.GF = { w: null, r: null, ui: null, tool: null, cat: 'logistics
 
 // ------------------------------------------------------------ game-state helpers used by the UI
 G.tierFor = type => { const [a, b] = tierRange(type); return Math.max(a, Math.min(b, G.tierOf[type] ?? a)); };
+G.questsDone = new Set();
 G.maxTier = () => { let m = 0; for (let t = 0; t < NT; t++) if (G.w.seen.has(HULL[t])) m = t; return m; };
 G.topTier = type => { const [a, b] = tierRange(type); return Math.min(b, Math.max(a, G.maxTier() + 1)); };
 G.unlocked = (type, t) => !isTiered(type) && BT[type].kind !== 'generator' ? true : t <= G.maxTier() + 1;
@@ -51,7 +52,7 @@ G.removeBuilding = b => {
 // ------------------------------------------------------------ saving
 G.save = () => {
   try {
-    localStorage.setItem(SAVE_KEY, G.w.serialize({ cam: G.r.cam, layer: G.r.layer, tierOf: G.tierOf, sound: G.sound, shadows: G.shadows, cat: G.cat, view2d: G.view2d }));
+    localStorage.setItem(SAVE_KEY, G.w.serialize({ cam: G.r.cam, layer: G.r.layer, tierOf: G.tierOf, sound: G.sound, shadows: G.shadows, cat: G.cat, view2d: G.view2d, quests: [...G.questsDone] }));
     return true;
   } catch (e) { console.warn('save failed', e); return false; }
 };
@@ -62,6 +63,7 @@ function applyExtra(e) {
   if (e.sound != null) G.sound = e.sound;
   if (e.shadows != null) G.setShadows(e.shadows);
   if (e.view2d != null) G.setView2D(e.view2d);
+  G.questsDone = new Set(e.quests || []);
   if (e.cat && CATEGORIES.some(c => c.id === e.cat)) G.cat = e.cat;
 }
 function setWorld(w) { G.w = w; G.r.setWorld(w); G.tool = null; }
@@ -261,6 +263,7 @@ function bindInput(canvas) {
       case 'KeyE': case 'KeyI': G.ui.toggle('storage'); break;
       case 'KeyC': G.ui.toggle('codex'); break;
       case 'KeyG': G.ui.toggle('guide'); break;
+      case 'KeyJ': G.ui.toggle('quests'); break;
       case 'KeyH': Object.assign(G.r.cam, { x: 0, z: 2 }); break;
       case 'KeyV': G.setView2D(!G.view2d); break;
       case 'Delete': case 'KeyX': if (G.hover) deleteAt(G.hover.x, G.hover.y); break;

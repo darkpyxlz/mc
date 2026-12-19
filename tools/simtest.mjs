@@ -2,6 +2,7 @@
 import { World, LAYERS, fcap, tankCap } from '../src/world.js';
 import { step, TPS, busFluid } from '../src/sim.js';
 import { ITEMS, RECIPES } from '../src/data.js';
+import { QUESTS, updateQuests, nextQuest } from '../src/quests.js';
 
 let fails = 0;
 const ok = (c, m) => { console.log((c ? 'PASS ' : 'FAIL ') + m); if (!c) fails++; };
@@ -329,6 +330,20 @@ function findRes(w, id, near = [0, 0]) {
   run(w, 10);
   ok(f.status !== 'nopower' && g.status !== 'nopower', `a boiler powers touching furnaces with no cable (${f.status}, ${g.status})`);
   ok(h.status !== 'nopower', `a layer-2 cable carries power down to the furnace under it (${h.status})`);
+}
+// 13) quest book: the starter kit does not count, factory deliveries and buildings do
+{
+  const w = new World(6), done = new Set();
+  ok(updateQuests(w, done).length === 0 && nextQuest(done).id === 'drill', 'a new game has no quests done, and the first one is the drill');
+  w.place('drill', 0, 300, 300, 0, 0, { free: true });
+  w.place('belt', 0, 2, 0, 0, 2, { free: true }).items.push({ it: 'copper_ingot', p: 0.9 });
+  for (let i = 0; i < 15; i++) w.deliver('copper_ingot');
+  run(w, 1);
+  const f = updateQuests(w, done).map(x => x.id);
+  ok(f.includes('drill') && f.includes('ingots') && !done.has('hull0'), `building a drill and belting 16 copper ingots into the Hub finishes two quests (${f})`);
+  ok(new Set(QUESTS.map(x => x.id)).size === QUESTS.length, 'quest ids are unique');
+  const m = World.deserialize(w.serialize({})).world;
+  ok(m.made.copper_ingot === 16, 'delivered counts survive save and load');
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall sim tests passed');
 process.exit(fails ? 1 : 0);

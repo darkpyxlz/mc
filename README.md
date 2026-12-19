@@ -27,6 +27,10 @@ Play: https://darkpyxlz.github.io/mc/
 
 [GUIDEBOOK.md](GUIDEBOOK.md) lists, for every tier, what machines cost and how much raw ore to stockpile to progress. It is generated from the game data with `npm run guidebook`.
 
+## Quest book
+
+Press **J** (or the Quests button) for the quest book: 79 quests grouped by tier, from your first drill to the MAX hull. Each one says what to make or build next and ticks itself off when your factory delivers the items to the Hub (the starter kit does not count) or the building is placed. The next quest is always shown under the Hub info.
+
 ## Controls
 
 | Key / mouse | Action |

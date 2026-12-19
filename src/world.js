@@ -57,6 +57,7 @@ export class World {
     this.buildings = new Set();
     this.storage = {};
     this.seen = new Set();
+    this.made = {};
     this.tick = 0;
     this.settings = { hazards: true };
     this.rev = 0;          // bumps on every structural change (render + lists)
@@ -130,6 +131,8 @@ export class World {
     this.storage[item] = (this.storage[item] || 0) + n;
     if (!this.seen.has(item)) { this.seen.add(item); this.events.push({ type: 'seen', item }); }
   }
+  // items that arrive at the Hub from the factory (not refunds or the starter kit): quests count these
+  deliver(item, n = 1) { this.made[item] = (this.made[item] || 0) + n; this.give(item, n); }
   count(item) { return this.storage[item] || 0; }
   hasAll(cost) { return Object.entries(cost).every(([k, n]) => (this.storage[k] || 0) >= n); }
   take(cost) { for (const [k, n] of Object.entries(cost)) this.storage[k] -= n; }
@@ -435,7 +438,7 @@ export class World {
       if (b.up) e.up = 1;
       bs.push([b.type, b.tier, b.x, b.y, b.z, b.dir, e]);
     }
-    return JSON.stringify({ v: 3, seed: this.seed, tick: this.tick, storage: this.storage, seen: [...this.seen], settings: this.settings, b: bs, ...extra });
+    return JSON.stringify({ v: 3, seed: this.seed, tick: this.tick, storage: this.storage, seen: [...this.seen], made: this.made, settings: this.settings, b: bs, ...extra });
   }
 
   static deserialize(json) {
@@ -445,6 +448,7 @@ export class World {
     w.tick = s.tick || 0;
     w.storage = s.storage || {};
     w.seen = new Set(s.seen || Object.keys(w.storage));
+    w.made = s.made || {};
     Object.assign(w.settings, s.settings || {});
     const old = s.v === 2; // before fluids: water, oil and gases were items counted in cells (1 cell = 1000 L)
     // recipes are saved by key; version 2 saved list positions, which no longer match, so those are dropped

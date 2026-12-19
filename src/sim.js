@@ -106,7 +106,7 @@ export function accepts(w, t, item, fromDir, z) {
 }
 function insert(w, t, item, fromDir) {
   switch (t.kind) {
-    case 'hub': w.give(item, 1); return;
+    case 'hub': w.deliver(item, 1); return;
     case 'trash': return;
     case 'belt': {
       const side = fromDir !== t.dir;
@@ -116,7 +116,7 @@ function insert(w, t, item, fromDir) {
     }
     case 'lift': t.q.push({ it: item, t: 0 }); return;
     case 'splitter': case 'filter': t.held = item; return;
-    case 'bus_in': t.energy -= busCost(t.tier); w.give(item, 1); return;
+    case 'bus_in': t.energy -= busCost(t.tier); w.deliver(item, 1); return;
     case 'machine': case 'generator': t.buf[item] = (t.buf[item] || 0) + 1; return;
   }
 }
@@ -186,7 +186,7 @@ function hubFluids(w) {
     if (!n.fluid || n.amt <= 0) continue;
     const mv = Math.min(l.rate, n.amt);
     n.amt -= mv;
-    w.give(n.fluid, mv);
+    w.deliver(n.fluid, mv);
   }
 }
 
@@ -293,7 +293,7 @@ function importTick(w, b) {
     const mv = Math.min(l.rate, n.amt, b.energy / per);
     if (mv <= 0) { b.status = 'nopower'; continue; }
     n.amt -= mv; b.energy -= mv * per;
-    w.give(n.fluid, mv);
+    w.deliver(n.fluid, mv);
   }
 }
 
