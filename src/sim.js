@@ -71,7 +71,8 @@ export function fluidPull(b, id, want) {
   for (const l of b.links) {
     const n = l.net;
     if (n.fluid !== id || n.amt <= 0) continue;
-    const mv = Math.min(want - got, l.rate, n.amt);
+    // machines sharing a pipe each take an even share, so a big user cannot starve a small one
+    const mv = Math.min(want - got, l.rate, n.users > 1 ? n.amt / n.users : n.amt);
     n.amt -= mv; got += mv;
     if (got >= want - 1e-9) break;
   }
@@ -84,24 +85,52 @@ export function accepts(w, t, item, fromDir, z) {
     case 'hub': case 'trash': return true;
     case 'belt': return fromDir !== opp(t.dir); // belts are instant and never full
     case 'lift': return z === t.z && fromDir !== opp(t.dir);
-    case 'splitter': case 'filter': return fromDir === t.dir && !t.held;
+    case 'splitter': case 'filter': return fromDir === t.dir && (item == null || (!t.held && pick(w, t, item) >= 0));
     case 'bus_in': return t.energy >= busCost(t.tier);
     case 'machine': case 'generator': {
-      if (isFluid(item)) return false;
+      if (item == null || isFluid(item)) return false;
       // machines store any amount of every input their recipes use (catalysts: just one)
-      let use = false, cat = false;
-      for (const r of recipeList(t)) { if (r.i[item]) use = true; if (r.c && r.c[item]) cat = true; }
-      return use || (cat && !(t.buf[item] > 0));
+      const e = inputInfo(t).get(item);
+      return !!e && (e.cap > 0 || !(t.buf[item] > 0));
     }
     default: return false;
   }
 }
+// what a machine's recipes take: item -> { cap: two crafts' worth (0 if only a catalyst), cat }
+const infoCache = new Map();
+function inputInfo(t) {
+  if (t._ii && t._iiL === t.lock && t._iiT === t.tier) return t._ii;
+  const k = t.type + '|' + t.tier + '|' + t.lock;
+  let m = infoCache.get(k);
+  if (!m) {
+    m = new Map();
+    const at = i => m.get(i) || (m.set(i, { cap: 0, cat: false }), m.get(i));
+    for (const r of recipeList(t)) {
+      for (const i in r.i) { const e = at(i); e.cap = Math.max(e.cap, r.i[i] * 2); }
+      if (r.c) for (const i in r.c) at(i).cat = true;
+    }
+    infoCache.set(k, m);
+  }
+  t._ii = m; t._iiL = t.lock; t._iiT = t.tier;
+  return m;
+}
+// the building next to b in direction d (cached until the layout changes)
+function nbr(w, b, d) {
+  if (b._gr !== w.rev) { b._gr = w.rev; b._gb = [undefined, undefined, undefined, undefined]; }
+  let t = b._gb[d];
+  if (t === undefined) { const [dx, dy] = DIRS[d]; t = b._gb[d] = w.get(b.x + dx, b.y + dy, b.z) || null; }
+  return t;
+}
+// routing answers are reused for a few ticks (staggered per building), which keeps big factories fast
+const TTL = 6;
+const fresh = (w, b, t, r) => t !== undefined && r === w.rev && w.tick - t < TTL + (b.id & 3);
+
 function insert(w, t, item, fromDir) {
   switch (t.kind) {
     case 'hub': w.deliver(item, 1); return;
     case 'trash': return;
     case 'belt': case 'lift': flow(w, t, item); return;
-    case 'splitter': case 'filter': t.held = item; return;
+    case 'splitter': case 'filter': if (!send(w, t, item)) t.held = item; return;
     case 'bus_in': t.energy -= busCost(t.tier); w.deliver(item, 1); return;
     case 'machine': case 'generator': t.buf[item] = (t.buf[item] || 0) + 1; return;
   }
@@ -123,14 +152,17 @@ function travel(w, from, item) { // returns the conveyor the item ends up waitin
 const wait = (c, item) => { if (c.kind === 'lift') c.q.push({ it: item, t: LIFT_TICKS }); else c.items.push({ it: item, p: 1 }); };
 function flow(w, c, item) { const at = travel(w, c, item); if (at) wait(at, item); }
 
-// push an item from (x,y,z) in direction dir
+// push an item from (x,y,z) in direction dir. A conveyor line whose end already has an item waiting takes no
+// more, so a full line holds things back where they came from instead of piling up without end.
 export function push(w, x, y, z, dir, item) {
   const [dx, dy] = DIRS[dir];
   const t = w.get(x + dx, y + dy, z);
   if (!t || !accepts(w, t, item, dir, z)) return false;
+  if ((t.kind === 'belt' || t.kind === 'lift') && backedUp(w, t)) return false;
   insert(w, t, item, dir);
   return true;
 }
+function backedUp(w, t) { const c = lineEnd(w, t).last; return c.kind === 'lift' ? c.q.length > 0 : c.items.length > 0; }
 
 // ------------------------------------------------------------ main step
 export function step(w) {
@@ -140,7 +172,9 @@ export function step(w) {
   if (w.fluidDirty) w.buildFluidNets();
   if (w.structRev !== w.rev) w.checkStructures();
   powerTick(w);
-  for (const b of L.machines) if (w.buildings.has(b)) machineTick(w, b);
+  // machines take turns going first, so none always gets the first pull from a shared pipe
+  const M = L.machines, n = M.length, off = n ? (w.tick * 7919) % n : 0;
+  for (let i = 0; i < n; i++) { const b = M[(i + off) % n]; if (w.buildings.has(b)) machineTick(w, b); }
   hubFluids(w);
   for (const b of L.routers) routerTick(w, b);
   for (const b of L.lifts) liftTick(w, b);
@@ -167,31 +201,125 @@ function liftTick(w, b) {
   }
 }
 
-// does a machine still want more of this item (less than two crafts' worth on hand)? Other buildings always do.
-function hungry(t, item) {
-  if (t.kind !== 'machine' && t.kind !== 'generator') return true;
-  let cap = 0;
-  for (const r of recipeList(t)) if (r.i[item]) cap = Math.max(cap, r.i[item] * 2);
-  return (t.buf[item] || 0) < cap;
+// How much does a machine want this item? It needs it while it holds less than two crafts' worth (a
+// catalyst: none yet), its own output is not backed up, and something down the line still needs what it
+// makes: a machine whose every customer is already stocked waits, so the ones further on get their share.
+// A machine whose products only go to storage (the Hub, a trash can) keeps working.
+const BACKLOG = 8, RESERVE = 4, HUB_STOCK = 64;
+// 0: the machine needs this item now; 1: it has enough but keeps a reserve (up to four times as much), so
+// spare items wait in a machine that can use them later rather than going to storage; 3: it is full
+function appetite(w, t, item) {
+  if (t.kind !== 'machine' && t.kind !== 'generator') return 0;
+  const e = inputInfo(t).get(item), have = t.buf[item] || 0;
+  if (!e) return 3;
+  if (!e.cap) return e.cat && !(have > 0) ? 0 : 3;
+  if (have < e.cap && t.out.length < BACKLOG && needed(w, t)) return 0;
+  return have < e.cap * RESERVE ? 1 : 3;
 }
-function routerTick(w, b) {
-  if (!b.held) return;
-  if (b.kind === 'splitter') {
-    const outs = [b.dir, (b.dir + 3) % 4, (b.dir + 1) % 4];
-    // first pass: skip machines that already hold two crafts' worth, so one machine cannot hoard a line
-    for (const fair of [true, false]) for (let i = 0; i < 3; i++) {
-      const k = (b.rr + i) % 3;
-      if (fair) { const [dx, dy] = DIRS[outs[k]], t = w.get(b.x + dx, b.y + dy, b.z); if (t && !hungry(t, b.held)) continue; }
-      if (push(w, b.x, b.y, b.z, outs[k], b.held)) { b.held = null; b.rr = (k + 1) % 3; return; }
-    }
-  } else {
-    if (!b.item || b.held === b.item) { if (push(w, b.x, b.y, b.z, b.dir, b.held)) b.held = null; return; }
-    const outs = [(b.dir + 3) % 4, (b.dir + 1) % 4];
-    for (let i = 0; i < 2; i++) {
-      const k = (b.rr + i) % 2;
-      if (push(w, b.x, b.y, b.z, outs[k], b.held)) { b.held = null; b.rr = (k + 1) % 2; return; }
-    }
+function needed(w, t) {
+  if (t.kind !== 'machine') return true; // generators make power
+  const rs = recipeList(t);
+  if (rs.length !== 1) return true; // no recipe chosen yet
+  if (fresh(w, t, t._dt, t._dr)) return t._dv;
+  t._dt = w.tick; t._dr = w.rev; t._dv = true; // guards against loops
+  let hungry = false, stocked = false;
+  for (const it in rs[0].o) {
+    if (isFluid(it)) continue;
+    const v = outWant(w, t, t.dir, it, true);
+    if (v === 0) hungry = true; else if (v < Infinity) stocked = true;
   }
+  return (t._dv = hungry || !stocked);
+}
+
+// ------------------------------------------------------------ smart splitting
+// Splitters and filters look down each output: belts and lifts carry an item straight through, so what counts
+// is the building at the far end of the line. An item only goes where it can be used, in this order:
+// 0 a machine that needs it (or a line leading to one), or the Hub while it holds less than a stack of it,
+// 1 a machine with room in its reserve, 2 storage (Hub, trash, import bus), 2.5 storage reached through more
+// splitters, 3 a full machine. Ties take turns.
+function lineEnd(w, t) { // the end of the conveyor line that starts at t: { b, dir, z, last } (b null at an open end; last: its last conveyor)
+  if (t._endRev === w.rev) return t._end;
+  let cur = t, end = null;
+  for (let n = 0; n < 4096; n++) {
+    const [x, y, z] = next(w, cur), o = w.get(x, y, z);
+    if (o && (o.kind === 'belt' || o.kind === 'lift')) {
+      if (o === t || !accepts(w, o, null, cur.dir, z)) break;
+      cur = o; continue;
+    }
+    end = { b: o || null, dir: cur.dir, z, last: cur };
+    break;
+  }
+  if (!end) end = { b: null, last: cur };
+  t._end = end; t._endRev = w.rev;
+  return end;
+}
+export function routerOuts(b, item) {
+  if (b.kind === 'splitter') return [b.dir, (b.dir + 3) % 4, (b.dir + 1) % 4];
+  return !b.item || item === b.item ? [b.dir] : [(b.dir + 3) % 4, (b.dir + 1) % 4];
+}
+// cons: count only who needs the item (machines, and the Hub below a stack), not plain storage
+function want(w, b, item, dir, z, cons) {
+  if (!b) return cons ? Infinity : 2; // an open end: items wait there
+  switch (b.kind) {
+    // the Hub (or an import bus) needs an item like a machine does until it holds a stack of it
+    case 'hub': case 'bus_in': return w.count(item) < HUB_STOCK ? 0 : cons ? Infinity : 2;
+    case 'trash': return cons ? Infinity : 2;
+    case 'machine': case 'generator': return accepts(w, b, item, dir, z) ? appetite(w, b, item) : Infinity;
+    case 'splitter': case 'filter': {
+      if (dir !== b.dir) return Infinity;
+      if (b._mr !== w.rev) { b._mr = w.rev; b._mw = new Map(); b._mc = new Map(); }
+      const m = cons ? b._mc : b._mw, e = m.get(item);
+      if (e && fresh(w, b, e.t, w.rev)) return e.v;
+      const rec = { v: Infinity, t: w.tick }; // Infinity meanwhile guards against loops
+      m.set(item, rec);
+      let v = Infinity;
+      for (const d of routerOuts(b, item)) v = Math.min(v, outWant(w, b, d, item, cons));
+      if (v === 2) v = 2.5;
+      return (rec.v = v);
+    }
+    default: return Infinity;
+  }
+}
+function outWant(w, b, d, item, cons) {
+  const t = nbr(w, b, d);
+  if (!t) return Infinity;
+  if (t.kind === 'belt' || t.kind === 'lift') {
+    if (!accepts(w, t, item, d, b.z)) return Infinity;
+    const e = lineEnd(w, t);
+    return want(w, e.b, item, e.dir, e.z, cons);
+  }
+  return want(w, t, item, d, b.z, cons);
+}
+
+// Splitters are as instant as belts: an item goes straight on to the best output that can take it right now.
+// pick returns that output's index in routerOuts (-1: none can, so the item waits where it is).
+let depth = 0;
+function pick(w, b, item) {
+  if (depth > 64) return -1; // splitters wired into a loop
+  const outs = routerOuts(b, item), n = outs.length;
+  const v = outs.map(d => outWant(w, b, d, item, false));
+  const best = Math.min(...v);
+  if (best === Infinity) return -1;
+  depth++;
+  try {
+    for (let i = 0; i < n; i++) {
+      const k = (b.rr + i) % n;
+      if (v[k] !== best) continue;
+      const t = nbr(w, b, outs[k]);
+      if (t && accepts(w, t, item, outs[k], b.z) && !((t.kind === 'belt' || t.kind === 'lift') && backedUp(w, t))) return k;
+    }
+  } finally { depth--; }
+  return -1; // the best place is busy: wait for it
+}
+function send(w, b, item) {
+  const k = pick(w, b, item);
+  if (k < 0) return false;
+  const outs = routerOuts(b, item);
+  b.rr = (k + 1) % outs.length;
+  return push(w, b.x, b.y, b.z, outs[k], item);
+}
+function routerTick(w, b) { // an item left over (from an older save, or a moment when its outputs were all busy)
+  if (b.held && send(w, b, b.held)) b.held = null;
 }
 
 // pipes touching the Hub drain into its storage
@@ -218,7 +346,8 @@ function machineTick(w, b) {
   }
   if (b.links && b.links.length) {
     for (const k in b.fout) { b.fout[k] -= fluidPush(b, k, b.fout[k]); if (b.fout[k] <= 1e-6) delete b.fout[k]; }
-    for (const [k, cap] of fluidNeeds(b)) {
+    // a machine whose products are not needed right now leaves shared fluids to the ones that are
+    if (needed(w, b)) for (const [k, cap] of fluidNeeds(b)) {
       const have = b.buf[k] || 0;
       if (have < cap) { const g = fluidPull(b, k, cap - have); if (g > 0) b.buf[k] = have + g; }
     }
@@ -227,6 +356,7 @@ function machineTick(w, b) {
   if (!b.rec) {
     if (b.out.length >= OUT_MAX) { b.status = 'blocked'; return; }
     for (const k in b.fout) if (b.fout[k] >= FOUT_MAX) { b.status = 'blocked'; return; }
+    if (!fluidWanted(w, b)) { b.status = 'blocked'; return; }
     const st = tryStart(b);
     if (st !== true) { b.status = st || 'idle'; return; }
   }
@@ -252,6 +382,34 @@ function machineTick(w, b) {
 }
 
 // start the first recipe whose inputs are all here; returns true, 'noheat' or false
+// A machine that only makes fluids waits while the pipes it fills already hold plenty: twice what every
+// machine on them keeps on hand. Pipes nothing takes from (into the Hub, say) always want more.
+function fluidWanted(w, b) {
+  const rs = recipeList(b);
+  if (rs.length !== 1 || !b.links || !b.links.length) return true;
+  let any = false;
+  for (const id in rs[0].o) {
+    if (!isFluid(id)) return true;
+    for (const l of b.links) {
+      const n = l.net;
+      if (n.fluid === null) return true;
+      if (n.fluid !== id) continue;
+      any = true;
+      const need = netNeed(w, n);
+      if (!need || n.amt < 2 * need) return true;
+    }
+  }
+  return !any;
+}
+function netNeed(w, n) {
+  if (n._nt === w.tick && n._nf === n.fluid) return n._need;
+  let need = 0;
+  for (const d of n.devs || []) for (const [k, cap] of fluidNeeds(d)) if (k === n.fluid) need += cap;
+  for (const l of w.hubLinks || []) if (l.net === n) need = 0; // drains into the Hub
+  n._nt = w.tick; n._nf = n.fluid; n._need = need;
+  return need;
+}
+
 function tryStart(b) {
   let hot = false;
   for (const r of recipeList(b)) {

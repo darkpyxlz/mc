@@ -331,12 +331,17 @@ export class World {
     }
     this.fnets = nets;
     // links: which networks each fluid device touches, and how fast each connection is
+    // users: how many machines share a network (each pull takes at most an even share of what is inside)
+    for (const n of nets) { n.users = 0; n.devs = []; }
     for (const d of L.fdevs) {
       d.links = [];
       if (d.kind === 'hub') continue;
+      const seen = new Set();
       for (let i = 0; i < 6; i++) {
         const [dx, dy, dz] = D6[i], n = this.get(d.x + dx, d.y + dy, d.z + dz);
-        if (isPipe(n)) d.links.push({ net: n.net, rate: frate(n), dir: i });
+        if (!isPipe(n)) continue;
+        d.links.push({ net: n.net, rate: frate(n), dir: i });
+        if ((d.kind === 'machine' || d.kind === 'generator') && !seen.has(n.net)) { seen.add(n.net); n.net.users++; n.net.devs.push(d); }
       }
     }
     this.hubLinks = [];

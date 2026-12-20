@@ -1,6 +1,6 @@
 // Headless simulation tests (no browser needed).
 import { World, LAYERS, fcap, tankCap } from '../src/world.js';
-import { step, TPS, busFluid } from '../src/sim.js';
+import { step, TPS, busFluid, recipeList } from '../src/sim.js';
 import { ITEMS, RECIPES } from '../src/data.js';
 import { QUESTS, updateQuests, nextQuest } from '../src/quests.js';
 
@@ -363,6 +363,32 @@ function findRes(w, id, near = [0, 0]) {
   for (let i = 0; i < 40; i++) w.get(399, 400, 0).items.push({ it: 'iron_ore', p: 1 });
   run(w, 3);
   ok(Math.abs((m1.buf.iron_ore || 0) - (m2.buf.iron_ore || 0)) <= 2, `a splitter shares items fairly between two machines (${m1.buf.iron_ore}, ${m2.buf.iron_ore})`);
+}
+// 15) smart splitters: items only go where they can be used; machines that need them first, then storage
+{
+  const w = new World(8);
+  const sp = w.place('splitter', 0, 501, 500, 0, 0, { free: true });
+  const fu = w.place('furnace', 1, 501, 499, 0, 0, { free: true }), al = w.place('alloy_smelter', 1, 501, 501, 0, 0, { free: true });
+  w.place('belt', 0, 502, 500, 0, 0, { free: true }); w.place('belt', 0, 503, 500, 0, 0, { free: true });
+  w.place('trash', 0, 504, 500, 0, 0, { free: true });
+  const feed = w.place('belt', 0, 500, 500, 0, 0, { free: true });
+  const used = it => [fu, al].some(m => recipeList(m).some(r => r.i[it]));
+  const junk = ['rubber_log', 'redstone', 'salt_dust', 'stone_dust', 'clay_dust'].find(it => ITEMS[it] && !used(it));
+  for (let i = 0; i < 6; i++) for (const it of ['iron_ore', 'copper_ingot', junk]) feed.items.push({ it, p: 1 });
+  run(w, 2);
+  ok((fu.buf.iron_ore || 0) + (fu.rec ? 1 : 0) === 6 && !fu.buf.copper_ingot && !fu.buf[junk], `the furnace keeps the spare iron ore in reserve and gets nothing it cannot use (${JSON.stringify(fu.buf)})`);
+  ok(al.buf.copper_ingot === 6 && !al.buf.iron_ore, `the alloy smelter gets every copper ingot (${JSON.stringify(al.buf)})`);
+  ok(!feed.items.length && !sp.held, `the unused ${junk} goes on to the trash, so nothing clogs`);
+  for (let i = 0; i < 6; i++) feed.items.push({ it: 'iron_ore', p: 1 });
+  run(w, 1);
+  ok(fu.buf.iron_ore === 8 && !feed.items.length, `past its reserve of eight crafts, spare ore goes to the trash (${JSON.stringify(fu.buf)})`);
+  // a line of splitters sorts a mixed stream: each item passes the machines that cannot use it
+  const s2 = w.place('splitter', 0, 601, 500, 0, 0, { free: true }), s3 = w.place('splitter', 0, 602, 500, 0, 0, { free: true });
+  const a2 = w.place('alloy_smelter', 1, 601, 499, 0, 0, { free: true }), f3 = w.place('furnace', 1, 602, 501, 0, 0, { free: true });
+  const feed2 = w.place('belt', 0, 600, 500, 0, 0, { free: true });
+  for (let i = 0; i < 2; i++) for (const it of ['iron_ore', 'copper_ingot']) feed2.items.push({ it, p: 1 });
+  run(w, 1);
+  ok(a2.buf.copper_ingot === 2 && (f3.buf.iron_ore || 0) + (f3.rec ? 1 : 0) === 2 && !s2.held && !s3.held, 'a line of splitters with no storage at the end sorts iron ore past the alloy smelter to the furnace');
 }
 console.log(fails ? `\n${fails} FAILED` : '\nall sim tests passed');
 process.exit(fails ? 1 : 0);
