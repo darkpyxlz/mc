@@ -360,6 +360,77 @@ local function corner(t: string, r: number, x: number, z: number): (number, numb
 	return x - (w - 1) // 2, z - (d - 1) // 2
 end
 
+-- Machines turn themselves to fit the belts around them until somebody presses Rotate.
+local turned = false -- turned by hand since this building was chosen
+local TURNS: { [string]: boolean } = { drill = true, machine = true }
+
+local function fitting(t: string, x: number, z: number): number
+	local def = Buildings.byId[t]
+	if turned or not TURNS[def.kind] then
+		return Build.turn
+	end
+	local cells, y = factory().cells, Build.level
+	-- with nothing around, the front looks towards the Core
+	local best = if math.abs(x + 0.5) >= math.abs(z + 0.5) then (if x < 0 then 0 else 2) else (if z < 0 then 1 else 3)
+	local most = 0
+	for r = 0, 3 do
+		local cx, cz = corner(t, r, x, z)
+		local score = 0
+		for dir = 0, 3 do
+			local comes, goes = false, false
+			for _, cell in Grid.edge(def.size, cx, cz, r, dir) do
+				local e = cells[Grid.key(cell[1], y, cell[2])]
+				if Grid.isCore(cell[1], cell[2]) then
+					goes = true
+				elseif e and e.def.kind == "belt" and e.r == (dir + 2) % 4 then
+					comes = true -- this belt ends here
+				elseif e and e.def.category == "Belts" then
+					goes = true
+				end
+			end
+			if dir == r then
+				score += if comes then -5 elseif goes then 4 else 0
+			elseif comes then
+				score += if dir == (r + 2) % 4 then 2 else 1
+			end
+		end
+		if score > most then
+			best, most = r, score
+		end
+	end
+	return best
+end
+
+-- The end of a new belt bends into the Core or a machine next to it.
+local function bend(rows: { Row })
+	local last = rows[#rows]
+	if #rows < 2 then
+		return
+	end
+	local cells = factory().cells
+	local function look(dir: number): (boolean, Factory.Entity?)
+		local x, z = last.x + Grid.DX[dir], last.z + Grid.DZ[dir]
+		return Grid.isCore(x, z), cells[Grid.key(x, last.y, z)]
+	end
+	local core, ahead = look(last.r)
+	if core or ahead then
+		return
+	end
+	local machine: number? = nil
+	for _, dir in { (last.r + 1) % 4, (last.r + 3) % 4 } do
+		local isCore, e = look(dir)
+		if isCore then
+			last.r = dir
+			return
+		elseif e and (e.def.fuel or (e.def.kind == "machine" and e.r ~= (dir + 2) % 4)) then
+			machine = dir -- a side that is not where its own items come out
+		end
+	end
+	if machine then
+		last.r = machine
+	end
+end
+
 local function plan(): { Row }
 	local rows: { Row } = {}
 	if not cursor then
@@ -368,12 +439,17 @@ local function plan(): { Row }
 	if Build.tool == "place" and Build.what then
 		local what = Build.what
 		local def = Buildings.byId[what.t]
+		local at = if dragging and anchor then anchor else cursor
+		Build.turn = fitting(what.t, at.x, at.z)
 		local function row(x: number, z: number, r: number): Row
 			return { t = what.t, x = x, y = Build.level, z = z, r = r, mk = what.mk, recipe = what.recipe, item = what.item, ch = what.ch }
 		end
 		if dragging and anchor and (def.kind == "belt" or def.kind == "pipe") then
 			for _, c in path(anchor, cursor) do
 				table.insert(rows, row(c[1], c[2], if def.kind == "belt" then c[3] else 0))
+			end
+			if def.kind == "belt" then
+				bend(rows)
 			end
 		elseif dragging and anchor and not State.touch then
 			-- a straight row of machines
@@ -554,6 +630,7 @@ function Build.choose(t: string, mk: number?, recipe: string?, item: string?, ch
 	local use = math.clamp(mk or mkChoice[t] or 1, 1, best)
 	Build.setTool("place")
 	Build.what = { t = t, mk = use, recipe = recipe, item = item, ch = ch }
+	turned = false
 	if def.groundOnly and Build.level > 0 then
 		Build.setLevel(0)
 	end
@@ -585,6 +662,7 @@ function Build.rotate(back: boolean?)
 		end
 	else
 		Build.turn = (Build.turn + by) % 4
+		turned = true
 	end
 	Audio.play("belt", nil, 0.9)
 	refresh(true)
@@ -701,8 +779,10 @@ end
 
 -- Copies the type and settings of one building (like a colour picker).
 function Build.pipette(entity: Factory.Entity)
-	Build.turn = entity.r
 	Build.choose(entity.t, entity.mk, entity.recipe, entity.item, entity.ch)
+	Build.turn = entity.r
+	turned = true
+	refresh(true)
 end
 
 function Build.delete(ids: { number })

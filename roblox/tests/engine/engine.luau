@@ -591,7 +591,14 @@ fireChanged = function(inst, key)
 		signal:_fire()
 	end
 	if d.signals.Changed then
-		d.signals.Changed:_fire(key)
+		if d.class.isA.ValueBase then
+			-- values tell what they are now, and only when it changes
+			if key == "Value" then
+				d.signals.Changed:_fire(inst.Value)
+			end
+		else
+			d.signals.Changed:_fire(key)
+		end
 	end
 end
 

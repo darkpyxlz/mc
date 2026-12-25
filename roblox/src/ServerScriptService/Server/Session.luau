@@ -488,9 +488,12 @@ local function sell(self: Session, item: string, n: number)
 end
 
 -- Items arriving at the Core: first whatever is waiting for them, then storage, then the market.
-function Session.receive(self: Session, item: string, n: number)
+function Session.receive(self: Session, item: string, n: number, byHand: boolean?)
 	local profile = self.profile
-	profile.run.core[item] = (profile.run.core[item] or 0) + n
+	if not byHand then
+		-- quests that ask for a delivery want to see a factory at work
+		profile.run.core[item] = (profile.run.core[item] or 0) + n
+	end
 	self.arrived[item] = (self.arrived[item] or 0) + n
 	if not profile.seen[item] then
 		profile.seen[item] = true
@@ -1115,7 +1118,8 @@ function Session.mine(self: Session, x: any, z: any, drone: boolean?): (boolean,
 	end
 	profile.run.mined += 1
 	profile.stats.mined += 1
-	self:receive(patch.ore, n)
+	touch(self, "stats")
+	self:receive(patch.ore, n, true)
 	self:charge(if crit then 6 else 3)
 	return true, { ore = patch.ore, n = n, crit = crit }
 end
@@ -1463,7 +1467,7 @@ function Session.claimOffline(self: Session, mult: number?): (boolean, any)
 	self:addCredits(credits)
 	self.profile.run.earned += credits
 	self.profile.stats.earned += credits
-	touch(self, "offline")
+	touch(self, "offline", "stats")
 	return true, { credits = credits }
 end
 
@@ -1763,6 +1767,8 @@ local function everySecond(self: Session)
 			self:addXp(8)
 		end
 		touch(self, "stats", "rewards")
+	elseif self.seconds % 10 == 0 then
+		touch(self, "stats") -- what was earned and made goes up all the time
 	end
 
 	checkQuest(self)
