@@ -2,6 +2,7 @@
 -- The interface of build mode: tools on the left, buildings at the bottom, level and view
 -- on the right, and a line that says what a click will do.
 
+local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
@@ -35,6 +36,8 @@ local CATEGORIES = {
 BuildBar.cards = {} :: { [string]: any } -- building id -> card, for the guide
 BuildBar.tabs = {} :: { [string]: any }
 BuildBar.category = "Mining"
+BuildBar.tools = nil :: any -- the column on the left
+BuildBar.picked = nil :: any -- what to do with the chosen buildings
 
 local layer: any = nil
 local scroller: any = nil
@@ -119,6 +122,7 @@ local function toolButtons()
 	local column = new("Frame", {
 		Name = "Tools", BackgroundTransparency = 1, Position = UDim2.fromOffset(12, 70), Size = UDim2.fromOffset(134, 300), _grid = { 62, 62, 8 }, Parent = layer,
 	})
+	BuildBar.tools = column
 	local tools: { [string]: any } = {}
 	local function tool(id: string, icon: string, text: string, color: number, on: () -> ())
 		local button = Kit.button({ Name = id, color = color, corner = 16, on = on, Parent = column })
@@ -177,6 +181,7 @@ local function selection()
 		Name = "Selection", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -178), Size = UDim2.fromOffset(566, 58), _corner = 18, Visible = false,
 		_list = { "x", 8, "center", "center" }, Parent = layer,
 	})
+	BuildBar.picked = box
 	local count = Kit.title("", 18, { Size = UDim2.fromOffset(86, 40), LayoutOrder = 1, Parent = box })
 	local function button(order: number, icon: string, text: string, color: number, on: () -> ())
 		Kit.button({ icon = icon, text = text, size = 16, color = color, Size = UDim2.fromOffset(104, 42), LayoutOrder = order, Parent = box, on = on })
@@ -368,7 +373,7 @@ function BuildBar.start()
 		step(1)
 	end
 	Build.covered = function(): boolean
-		return Windows.current ~= nil
+		return Windows.current ~= nil or (State.gamepad and GuiService.SelectedObject ~= nil)
 	end
 	Build.onNumber = function(i: number)
 		local def = listOf(BuildBar.category)[i]

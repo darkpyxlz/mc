@@ -1,6 +1,7 @@
 --!strict
 -- The big moment: the launch scene, and what comes after it.
 
+local GuiService = game:GetService("GuiService")
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
@@ -68,6 +69,9 @@ local function showResult()
 		Toasts.hold(false)
 		Windows.open("galaxy", "planets")
 	end })
+	if State.gamepad then
+		GuiService:Select(panel)
+	end
 	local scale = new("UIScale", { Scale = 0.5, Parent = panel })
 	Kit.tween(scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
 	Audio.play("cheer")

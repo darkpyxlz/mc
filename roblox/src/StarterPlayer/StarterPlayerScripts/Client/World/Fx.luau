@@ -156,6 +156,26 @@ function Fx.shake(amount: number)
 	end
 end
 
+-- Controllers and phones vibrate: "click" is a tap, "bump" a hit, "boom" an explosion.
+local RUMBLES: { [string]: Enum.HapticEffectType } = {
+	click = Enum.HapticEffectType.UIClick, bump = Enum.HapticEffectType.GameplayCollision, boom = Enum.HapticEffectType.GameplayExplosion,
+}
+local rumbles: { [string]: HapticEffect } = {}
+function Fx.rumble(kind: string)
+	if not State.setting("rumble", true) then
+		return
+	end
+	local effect = rumbles[kind]
+	if not effect then
+		effect = Instance.new("HapticEffect")
+		effect.Name = `Rumble_{kind}`
+		effect.Type = RUMBLES[kind]
+		effect.Parent = folder
+		rumbles[kind] = effect
+	end
+	effect:Play()
+end
+
 function Fx.start()
 	RunService:BindToRenderStep("Shake", Enum.RenderPriority.Camera.Value + 5, function(dt: number)
 		if shake > 0.01 then

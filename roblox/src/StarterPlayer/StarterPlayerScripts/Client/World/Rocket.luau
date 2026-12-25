@@ -239,6 +239,7 @@ function Rocket.setDone(self: Rocket, done: { boolean }, celebrate: boolean)
 				Fx.pillar(self.cf.Position, rgb(self.look.accent), 26, 160, 1.4)
 				Fx.burst(middle, rgb(self.look.accent), 60, 40, 1.6)
 				Fx.shake(0.6)
+				Fx.rumble("bump")
 				for _, piece in self.pieces do
 					if piece.stage == i then
 						piece.part.Material = Enum.Material.Neon
@@ -324,6 +325,7 @@ function Rocket.launch(self: Rocket, flameId: string, each: ((number, number) ->
 		if t > Rocket.COUNTDOWN - 2 and not lit then
 			lit = true
 			roar = Audio.loop("rocket", self.nozzles[1])
+			Fx.rumble("bump")
 			Audio.play("ignition", self.nozzles[1])
 			for _, emitter in smokes do
 				emitter.Enabled = true
@@ -340,6 +342,7 @@ function Rocket.launch(self: Rocket, flameId: string, each: ((number, number) ->
 			if not left then
 				left = true
 				Audio.play("boom", self.nozzles[1])
+				Fx.rumble("boom")
 				Fx.shockwave(self.cf.Position + Vector3.new(0, 2, 0), tint, 240, 1.6)
 			end
 			local fly = t - Rocket.COUNTDOWN

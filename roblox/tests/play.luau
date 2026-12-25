@@ -1,11 +1,11 @@
 --!nocheck
--- Plays the first minutes like a person: with the mouse on a PC or with fingers on a phone.
--- Then builds a rocket (with a cheat), launches it and flies to the next planet.
--- lune run tests/play.luau [pc|phone] [loud]
+-- Plays the first minutes like a person: with the mouse on a PC, with fingers on a phone or
+-- with a controller. Then builds a rocket (with a cheat), launches it and flies to the next planet.
+-- lune run tests/play.luau [pc|phone|pad] [loud|steps|times]
 local Engine = require("./engine/engine")
 local Hand = require("./hand")
 local process = require("@lune/process")
-local touch = process.args[1] == "phone"
+local touch, pad = process.args[1] == "phone", process.args[1] == "pad"
 Engine.quiet = process.args[2] ~= "loud" -- "times" shows which parts are slow
 
 local CLIENT = "src/StarterPlayer/StarterPlayerScripts/Client/"
@@ -48,7 +48,7 @@ end
 local cloud = Engine.cloud()
 local server = Engine.server(cloud, { studio = true })
 server:start("src/ServerScriptService/Server/Main.server.luau")
-local client = server:join(if touch then { id = 1, name = "Ada", touch = true, width = 844, height = 390 } else { id = 1, name = "Ada", width = 1280, height = 720 })
+local client = server:join(if touch then { id = 1, name = "Ada", touch = true, width = 844, height = 390 } else { id = 1, name = "Ada", pad = pad, width = 1280, height = 720 })
 Engine.run(6, 1 / 30)
 client.gui = client.localPlayer:FindFirstChild("PlayerGui")
 local function get(path)
@@ -56,6 +56,9 @@ local function get(path)
 end
 local State, Windows, Build, Hud, BuildBar = get("State"), get("UI/Windows"), get("Build"), get("UI/Hud"), get("UI/BuildBar")
 hand = Hand(client, touch)
+if pad then
+	require("./pad")(client, hand)
+end
 -- the first object with this name that can be seen
 local function find(name, inside)
 	for _, inst in (inside or client.gui):GetDescendants() do
@@ -113,9 +116,13 @@ check("the first quest", quest() == "v1", quest())
 hand.walkView()
 local x, y, free = hand.see(hand.cell(-7, 5, 0, 0.5))
 check("the iron can be seen from where I arrive", free, `{x},{y}`)
-local finger = hand.down(x, y)
+local finger = if pad then hand.padDown("ButtonR2") else hand.down(x, y)
 hand.wait(2.6)
-hand.up(finger)
+if pad then
+	hand.padUp(finger)
+else
+	hand.up(finger)
+end
 hand.wait(2.5)
 check("rocks were mined", State.me.stats.mined >= 6, State.me.stats.mined)
 check("the first quest is done", quest() == "v2", quest())
@@ -162,7 +169,7 @@ check("removed again", count("belt") == belts - 2, count("belt"))
 hand.press(BuildBar.tabs.Machines.root, "machines tab")
 hand.press(BuildBar.cards.smelter, "smelter card")
 hand.tapCell(fx + 1, drill.z)
-check("the smelter stands", count("smelter") == 1, count("smelter"))
+check("the smelter stands", count("smelter") == 1, `{count("smelter")}, {State.me.credits} credits, {Build.info.why}`)
 hand.wait(14)
 local smelter
 for _, entity in factory().list do
@@ -204,7 +211,29 @@ hand.press(buttonWith("Copy", find("Selection")), "copy")
 check("copying", Build.tool == "paste", Build.tool)
 hand.tapCell(6, 5)
 check("a second drill on the copper", count("drill") == 2, count("drill"))
-if not touch then
+if pad then
+	-- buttons: rotate, undo, copy, level, delete, close
+	hand.pad("ButtonB")
+	check("B puts the tool away", Build.tool == "pick" and Build.open, Build.tool)
+	hand.aim(hand.cell(drill.x, drill.z))
+	hand.pad("ButtonX")
+	hand.wait(0.3)
+	check("X turns the drill", factory().byId[drill.id].r == 1, factory().byId[drill.id].r)
+	hand.pad("DPadLeft")
+	hand.wait(0.3)
+	check("left undoes it", factory().byId[drill.id].r == 0, factory().byId[drill.id].r)
+	hand.pad("DPadRight")
+	check("right copies it", Build.tool == "place" and Build.what.t == "drill", Build.tool)
+	hand.pad("ButtonB")
+	hand.aim(hand.cell(6, 5))
+	hand.pad("ButtonY")
+	hand.pad("ButtonA")
+	hand.wait(0.3)
+	check("Y and A delete", count("drill") == 1, count("drill"))
+	hand.pad("ButtonB")
+	hand.pad("ButtonB")
+	check("B closes build mode", not Build.open, "open")
+elseif not touch then
 	-- keys: rotate, delete, undo, pick, close
 	hand.key("Escape")
 	check("escape puts the tool away", Build.tool == "pick", Build.tool)
@@ -310,9 +339,16 @@ hand.press(BuildBar.tabs.Mining.root, "mining tab")
 hand.press(BuildBar.cards.drill, "drill card")
 hand.tapCell(-7, 4)
 check("a drill on the new planet", count("drill") == 1, count("drill"))
+if pad then
+	hand.pad("DPadUp")
+	check("up goes up a level", Build.level == 1, Build.level)
+	hand.pad("DPadDown")
+	check("down goes down again", Build.level == 0, Build.level)
+	check("the controller shook", client.rumbles > 20, client.rumbles)
+end
 
 -- and saved
 server:close()
 check("no errors at the end", true)
-print(`{if touch then "phone" else "pc"}: {passed} passed, {failed} failed, {math.floor(Engine.now)} seconds played`)
+print(`{process.args[1] or "pc"}: {passed} passed, {failed} failed, {math.floor(Engine.now)} seconds played`)
 process.exit(if failed > 0 then 1 else 0)

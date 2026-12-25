@@ -27,6 +27,10 @@ Play: https://darkpyxlz.github.io/mc/
 - **Codex.** For every item it shows what makes it, what it is used in and which buildings need it.
 - **Look.** The world, buildings and menus are clean and mostly white. Items and machine emblems are original 16×16 pixel icons drawn in a blocky, Minecraft-like style. Everything is generated in code; the game uses no image or font files. Shadows can be turned off in Settings if the game runs slowly.
 
+## The Roblox game
+
+[`roblox/`](roblox/README.md) holds **Starlift Factory**, a separate factory game for Roblox with its own name, machines, recipes and look. You build a neon factory on a floating island, use it to build a rocket, and fly on to five planets with permanent upgrades. [`roblox/SETUP.md`](roblox/SETUP.md) explains how to open it in Roblox Studio, publish it and turn on the shop.
+
 ## Guidebook
 
 [GUIDEBOOK.md](GUIDEBOOK.md) lists, for every tier, what machines cost and how much raw ore to stockpile to progress. It is generated from the game data with `npm run guidebook`.

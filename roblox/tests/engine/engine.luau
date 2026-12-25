@@ -359,7 +359,7 @@ local DEFAULTS = {
 		BorderSizePixel = 1, ClipsDescendants = false, Interactable = true, LayoutOrder = 0, Position = UDim2.new(0, 0, 0, 0), Rotation = 0,
 		Size = UDim2.new(0, 0, 0, 0), Visible = true, ZIndex = 1,
 	},
-	GuiButton = { Active = true, AutoButtonColor = true, Modal = false },
+	GuiButton = { Active = true, AutoButtonColor = true, Modal = false, Selectable = true },
 	TextBox = { Active = true },
 	ScrollingFrame = { Active = true, ClipsDescendants = true },
 	CanvasGroup = { ClipsDescendants = true },
@@ -1188,6 +1188,44 @@ GETTERS.TextLabel = {
 }
 GETTERS.TextButton = GETTERS.TextLabel
 GETTERS.TextBox = GETTERS.TextLabel
+
+-- Every button that is not hidden, with its place. Buttons that are scrolled out of view count too.
+function Engine.buttons(client)
+	local list = {}
+	local function search(inst)
+		for _, child in data(inst).children do
+			local c = data(child)
+			if c.class.isA.GuiObject and child.Visible then
+				if c.class.isA.GuiButton and child.Interactable ~= false then
+					list[child] = c.rect
+				end
+				search(child)
+			end
+		end
+	end
+	for _, gui in client.localPlayer:FindFirstChild("PlayerGui"):GetChildren() do
+		if data(gui).class.name == "ScreenGui" and gui.Enabled then
+			rectOf(gui, true)
+			search(gui)
+		end
+	end
+	return list
+end
+
+-- scrolls the list around an object until it can be seen
+function Engine.reveal(inst)
+	local scroller = inst:FindFirstAncestorWhichIsA("ScrollingFrame")
+	if scroller then
+		local r, s = Engine.rect(inst), Engine.rect(scroller)
+		local at = scroller.CanvasPosition
+		local dx, dy = 0, 0
+		if r.y + r.h > s.y + s.h then dy = r.y + r.h - s.y - s.h + 6 elseif r.y < s.y then dy = r.y - s.y - 6 end
+		if r.x + r.w > s.x + s.w then dx = r.x + r.w - s.x - s.w + 6 elseif r.x < s.x then dx = r.x - s.x - 6 end
+		if dx ~= 0 or dy ~= 0 then
+			scroller.CanvasPosition = V2.new(math.max(0, at.X + dx), math.max(0, at.Y + dy))
+		end
+	end
+end
 
 -- The object a click at this place on the screen reaches: the one on top that takes input.
 function Engine.guiAt(client, x, y)
@@ -2140,15 +2178,65 @@ METHODS.UserInputService = {
 		return list
 	end,
 	GetImageForKeyCode = function(_, key)
-		assert(key, "no key")
-		return "rbxasset://textures/ui/Controls/xboxA.png"
+		local dpad = string.match(key.Name, "^DPad(%a+)$")
+		local names = { ButtonL1 = "LB", ButtonR1 = "RB", ButtonL2 = "LT", ButtonR2 = "RT", ButtonL3 = "LS", ButtonR3 = "RS" }
+		local button = names[key.Name] or string.match(key.Name, "^Button([ABXY])$")
+		assert(dpad or button, `{key.Name} is not on a controller`)
+		return `rbxasset://textures/ui/Controls/{if dpad then "dpad" .. dpad else "xbox" .. button}.png`
 	end,
 }
+local function bind(self, name, on, priority, ...)
+	local realm = data(self).realm
+	realm.actions = realm.actions or {}
+	assert(type(name) == "string" and type(on) == "function" and type(priority) == "number", "wrong arguments")
+	local keys = {}
+	for _, key in { ... } do
+		keys[key] = true
+	end
+	realm.actions[name] = { on = on, priority = priority, keys = keys, order = os.clock() }
+end
 METHODS.ContextActionService = {
-	BindAction = function() end,
-	BindActionAtPriority = function() end,
-	UnbindAction = function() end,
+	BindAction = function(self, name, on, _, ...)
+		bind(self, name, on, 2000, ...)
+	end,
+	BindActionAtPriority = function(self, name, on, _, priority, ...)
+		bind(self, name, on, priority, ...)
+	end,
+	UnbindAction = function(self, name)
+		local actions = data(self).realm.actions
+		if actions then
+			actions[name] = nil
+		end
+	end,
 }
+-- Gives an input to the bound actions. Returns whether one of them kept it for itself.
+function Engine.act(client, state, input)
+	local list = {}
+	for name, action in client.actions or {} do
+		if action.keys[input.KeyCode] then
+			table.insert(list, { name = name, action = action })
+		end
+	end
+	table.sort(list, function(a, b)
+		return if a.action.priority == b.action.priority then a.action.order > b.action.order else a.action.priority > b.action.priority
+	end)
+	for _, row in list do
+		local result = nil
+		local thread = coroutine.create(function()
+			result = row.action.on(row.name, state, input)
+		end)
+		local ok, why = coroutine.resume(thread)
+		if not ok then
+			table.insert(Engine.errors, why)
+		elseif coroutine.status(thread) ~= "dead" then
+			table.insert(Engine.errors, `the action {row.name} waited for something`)
+		end
+		if result ~= Enum.ContextActionResult.Pass then
+			return true
+		end
+	end
+	return false
+end
 METHODS.GuiService = {
 	GetGuiInset = function()
 		return V2.new(0, 58), V2.new(0, 0)
@@ -2173,6 +2261,12 @@ METHODS.StarterGui = {
 }
 METHODS.SoundService = {
 	PlayLocalSound = function() end,
+}
+METHODS.HapticEffect = {
+	Play = function(self)
+		data(self).realm.rumbles = (data(self).realm.rumbles or 0) + 1
+	end,
+	Stop = function() end,
 }
 METHODS.Sound = {
 	Play = function(self)

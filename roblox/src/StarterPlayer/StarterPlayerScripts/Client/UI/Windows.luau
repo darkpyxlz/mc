@@ -53,6 +53,11 @@ local function create(window: Window)
 	local frame = Kit.panel({
 		Name = window.name, AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Visible = false, Active = true,
 	})
+	-- a controller stays inside until the window closes
+	frame.SelectionGroup = true
+	for _, side in { "Up", "Down", "Left", "Right" } do
+		frame["SelectionBehavior" .. side] = Enum.SelectionBehavior.Stop
+	end
 	window.frame = frame
 	-- a coloured glow behind the title
 	new("Frame", {
@@ -70,6 +75,7 @@ local function create(window: Window)
 		end,
 	})
 	close.root.ZIndex = 3
+	close.root.SelectionOrder = 100 -- a controller starts with what is in the window
 	close.root.Parent = frame
 	local body = new("Frame", {
 		Name = "Body", BackgroundTransparency = 1, Position = UDim2.fromOffset(16, 70), Size = UDim2.new(1, -32, 1, -86), Parent = frame,
@@ -147,11 +153,18 @@ function Windows.open(name: string, argument: any?)
 		Kit.tween(scale, 0.24, { Scale = 1 }, Enum.EasingStyle.Back)
 		Kit.tween(shade, 0.2, { BackgroundTransparency = 0.5 })
 		Look.blur(14)
-		if State.gamepad then
-			GuiService:Select(window.frame)
-		end
 	end
+	Windows.select()
 	changed()
+end
+
+-- With a controller something must be selected. Lists that are drawn again lose the selection.
+function Windows.select()
+	local window = if Windows.current then windows[Windows.current] else nil
+	local at = GuiService.SelectedObject
+	if State.gamepad and window and not (at and at:IsDescendantOf(window.frame) and Kit.shows(at)) then
+		GuiService:Select(window.frame)
+	end
 end
 
 function Windows.toggle(name: string, argument: any?)
@@ -165,7 +178,7 @@ end
 function Windows.start()
 	layer = Kit.screen("Windows", 20)
 	shade = new("TextButton", {
-		Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = 0x04061A, BackgroundTransparency = 1, Visible = false, Parent = layer,
+		Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = 0x04061A, BackgroundTransparency = 1, Visible = false, Selectable = false, Parent = layer,
 		_on = {
 			Activated = function()
 				Windows.close()

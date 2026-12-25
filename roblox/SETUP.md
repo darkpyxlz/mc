@@ -1,6 +1,6 @@
 # Putting Starlift Factory on Roblox
 
-You need a computer (Windows or Mac) with [Roblox Studio](https://create.roblox.com), which is free. Steps 1 and 2 take about 15 minutes. Everything after that can wait.
+You need a computer (Windows or Mac) with [Roblox Studio](https://create.roblox.com), which is free. Steps 1 and 2 are enough to play it yourself and with a few friends. Everything after that can wait.
 
 Roblox moves its menus around now and then. The paths below are from December 2026.
 
@@ -19,17 +19,20 @@ The game was tested by automatic players in a stand-in for the Roblox engine, no
 - [ ] Test tools > Demo factory: machines run, and it stays smooth
 - [ ] Test tools > Deliver parts a few times, then launch the rocket and travel to planet 2
 - [ ] The Shop opens and shows every pass and product
+- [ ] If you have a controller (or with Studio's Controller Emulator): the buttons listed at the bottom right do what they say
 - [ ] After publishing (step 2): leave, join again, and your progress is still there
 
 ## 2. Publish it
 
-1. In Studio: **File > Publish to Roblox**. Only you can play it until step 4.
+1. In Studio: **File > Publish**. This saves the game to your account. Only you can play it until step 4.
 2. Fill in the window:
    - Name: **Starlift Factory**
    - Description: copy [`store/description.txt`](store/description.txt)
    - Genre: **Simulation**, subgenre **Tycoon**
    - Icon: [`store/icon.png`](store/icon.png). Thumbnails: the five `store/thumbnail-*.png`
 3. On the [Creator Dashboard](https://create.roblox.com/dashboard/creations), open your game, then **Configurations > Places**, choose the place and set the server size to **8**. There are 8 islands, so a bigger number would leave players without one.
+
+To let friends try it before it is public: **File > Invite early testers**. You can invite up to 10 friends of about your age or trusted friends, and Roblox asks you for an age check first.
 
 Saving works by itself in the published game. Studio only saves if you switch on **Enable Studio Access to API Services** under **Security**; leave that off once real players have progress.
 

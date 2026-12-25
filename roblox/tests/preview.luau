@@ -1,7 +1,7 @@
 --!nocheck
 -- Plays the game in the stand-in engine and writes what the player sees to files that
 -- tests/preview/shoot.mjs turns into pictures.
--- lune run tests/preview.luau <folder> <scene,scene,...> [planet] [touch]
+-- lune run tests/preview.luau <folder> <scene,scene,...> [planet] [touch|pad|padphone]
 local Engine = require("./engine/engine")
 local Dump = require("./engine/dump")
 local process = require("@lune/process")
@@ -16,7 +16,8 @@ local CF, V3 = Engine.CFrame, Engine.Vector3
 local cloud = Engine.cloud()
 local server = Engine.server(cloud, { studio = true })
 server:start("src/ServerScriptService/Server/Main.server.luau")
-local client = server:join({ id = 1, name = "Ada", width = if touch then 844 else 1280, height = if touch then 390 else 720, touch = touch })
+local small = touch or process.args[4] == "padphone"
+local client = server:join({ id = 1, name = "Ada", width = if small then 844 else 1280, height = if small then 390 else 720, touch = touch, pad = string.sub(process.args[4] or "", 1, 3) == "pad" })
 Engine.run(4, 1 / 30)
 local Places = client.require("src/ReplicatedStorage/Shared/Places.luau")
 local Net = client.require(CLIENT .. "Net.luau")

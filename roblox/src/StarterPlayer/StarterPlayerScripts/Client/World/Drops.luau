@@ -141,6 +141,7 @@ local function land(drop: Drop)
 	Fx.shockwave(drop.spot, color, 40, 0.7)
 	Fx.burst(drop.spot, color, 40, 42, 1.4)
 	Fx.shake(0.35)
+	Fx.rumble("bump")
 	drop.rock:ClearAllChildren()
 	drop.rock.Size = Vector3.new(2, 3.4, 2)
 	-- a column of light shows where it is

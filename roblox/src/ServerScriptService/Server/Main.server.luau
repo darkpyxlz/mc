@@ -510,7 +510,7 @@ end
 
 local SETTINGS: { [string]: string } = {
 	music = "number", sound = "number", quality = "number", shake = "boolean", flash = "boolean",
-	holdSurge = "boolean", topDown = "boolean", names = "boolean", hints = "boolean",
+	rumble = "boolean", holdSurge = "boolean", topDown = "boolean", names = "boolean", hints = "boolean",
 }
 
 local commands: { [string]: Command } = {

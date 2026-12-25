@@ -219,6 +219,20 @@ function Kit.start()
 	watch()
 end
 
+-- Can the player see this, or is something around it hidden or gone?
+function Kit.shows(inst: Instance?): boolean
+	local at = inst
+	while at do
+		if at:IsA("GuiObject") and not at.Visible then
+			return false
+		elseif at:IsA("ScreenGui") then
+			return at.Enabled
+		end
+		at = at.Parent
+	end
+	return false
+end
+
 -- Text ----------------------------------------------------------------------------------------
 
 -- Bold headline text with a dark outline.
@@ -366,6 +380,12 @@ function Kit.button(options: { [string]: any }): Button
 	root.MouseLeave:Connect(function()
 		Kit.tween(zoom, 0.12, { Scale = 1 })
 		up()
+	end)
+	root.SelectionGained:Connect(function()
+		Kit.tween(zoom, 0.12, { Scale = 1.06 })
+	end)
+	root.SelectionLost:Connect(function()
+		Kit.tween(zoom, 0.12, { Scale = 1 })
 	end)
 	root.MouseButton1Down:Connect(function()
 		Kit.tween(face, 0.05, { Position = UDim2.fromOffset(0, 4) })
@@ -527,12 +547,21 @@ function Kit.slider(props: { [string]: any }, value: number, on: (number, boolea
 	local root = new("TextButton", { Name = "Slider", Size = props.Size, Position = props.Position, AnchorPoint = props.AnchorPoint, Parent = props.Parent }, { track })
 	local dragging = false
 	local current = value
-	local function move(x: number, done: boolean)
-		current = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
+	local function set(to: number, done: boolean)
+		current = to
 		fill.Size = UDim2.fromScale(current, 1)
 		knob.Position = UDim2.fromScale(current, 0.5)
 		on(current, done)
 	end
+	local function move(x: number, done: boolean)
+		set(math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1), done)
+	end
+	root.Activated:Connect(function()
+		-- a controller cannot drag: every press is a fifth more, and after the end it starts again
+		if State.gamepad then
+			set(if current > 0.99 then 0 else math.min(1, math.floor(current * 5 + 0.01) / 5 + 0.2), true)
+		end
+	end)
 	local function pointer(input: InputObject): boolean
 		return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
 	end

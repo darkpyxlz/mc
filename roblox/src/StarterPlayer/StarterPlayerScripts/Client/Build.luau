@@ -2,6 +2,7 @@
 -- Build mode: choosing what to do with the mouse, a finger or a gamepad, showing a preview
 -- of it, and asking the server to make it real. The buttons are in UI/BuildBar.luau.
 
+local ContextActionService = game:GetService("ContextActionService")
 local RunService = game:GetService("RunService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
@@ -920,6 +921,7 @@ local function commit()
 		if not belts then
 			Fx.shake(0.12)
 		end
+		Fx.rumble("click")
 	end, clearPending)
 end
 
@@ -1052,7 +1054,8 @@ local NUMBERS = {
 Build.onNumber = nil :: ((number) -> ())? -- the interface knows what is in each slot
 Build.onStep = nil :: ((number) -> ())? -- the next or previous building
 Build.onKind = nil :: ((number) -> ())? -- the next or previous kind of buildings
-Build.covered = nil :: (() -> boolean)? -- is there a window in front?
+Build.onTools = nil :: (() -> ())? -- into the buttons
+Build.covered = nil :: (() -> boolean)? -- is the player busy with a window or a button?
 
 local function copyHere()
 	local entity = entityAt()
@@ -1063,9 +1066,6 @@ local function copyHere()
 end
 
 local function keyDown(key: Enum.KeyCode)
-	if Build.covered and Build.covered() then
-		return
-	end
 	if key == Enum.KeyCode.R or key == Enum.KeyCode.ButtonX then
 		local entity = entityAt()
 		if Build.tool == "pick" and entity then
@@ -1113,6 +1113,10 @@ local function keyDown(key: Enum.KeyCode)
 		if Build.onKind then
 			Build.onKind(if key == Enum.KeyCode.ButtonR2 then 1 else -1)
 		end
+	elseif key == Enum.KeyCode.ButtonL3 then
+		if Build.onTools then
+			Build.onTools()
+		end
 	elseif key == Enum.KeyCode.E or key == Enum.KeyCode.DPadUp then
 		Build.setLevel(Build.level + 1)
 	elseif key == Enum.KeyCode.Q or key == Enum.KeyCode.DPadDown then
@@ -1136,11 +1140,34 @@ end
 
 -- Opening and closing ------------------------------------------------------------------------------------------
 
+-- The buttons of a controller. Roblox's camera listens to some of them too, so they are claimed
+-- while building.
+local PAD = {
+	Enum.KeyCode.ButtonA, Enum.KeyCode.ButtonB, Enum.KeyCode.ButtonX, Enum.KeyCode.ButtonY, Enum.KeyCode.ButtonL1, Enum.KeyCode.ButtonR1,
+	Enum.KeyCode.ButtonL2, Enum.KeyCode.ButtonR2, Enum.KeyCode.ButtonL3, Enum.KeyCode.ButtonR3,
+	Enum.KeyCode.DPadUp, Enum.KeyCode.DPadDown, Enum.KeyCode.DPadLeft, Enum.KeyCode.DPadRight,
+}
+local function padButton(_: string, state: Enum.UserInputState, input: InputObject): Enum.ContextActionResult
+	if input.KeyCode == Enum.KeyCode.ButtonA and (state == Enum.UserInputState.End or state == Enum.UserInputState.Cancel) then
+		release()
+	elseif Build.covered and Build.covered() then
+		return Enum.ContextActionResult.Pass
+	elseif state == Enum.UserInputState.Begin then
+		if input.KeyCode == Enum.KeyCode.ButtonA then
+			press()
+		else
+			keyDown(input.KeyCode)
+		end
+	end
+	return Enum.ContextActionResult.Sink
+end
+
 function Build.start()
 	if Build.open or not State.mine() then
 		return
 	end
 	Build.open = true
+	ContextActionService:BindActionAtPriority("Build", padButton, false, Enum.ContextActionPriority.High.Value, table.unpack(PAD))
 	Build.tool = "pick"
 	folder.Parent = Workspace
 	gridKey, rangeKey, lastSign = "", "", ""
@@ -1157,6 +1184,7 @@ function Build.stop()
 	end
 	Build.setTool("pick")
 	Build.open = false
+	ContextActionService:UnbindAction("Build")
 	drawMarks({}, rgb(0))
 	clearGhosts()
 	clearPending()
@@ -1188,7 +1216,7 @@ end
 
 function Build.init()
 	UserInputService.InputBegan:Connect(function(input: InputObject, taken: boolean)
-		if not Build.open or taken then
+		if not Build.open or taken or (Build.covered and Build.covered()) then
 			return
 		end
 		local kind = input.UserInputType
@@ -1198,9 +1226,7 @@ function Build.init()
 			BuildCamera.startTurning()
 		elseif kind == Enum.UserInputType.Touch then
 			touchBegan(input)
-		elseif input.KeyCode == Enum.KeyCode.ButtonA then
-			press()
-		elseif kind == Enum.UserInputType.Keyboard or kind == Enum.UserInputType.Gamepad1 then
+		elseif kind == Enum.UserInputType.Keyboard then
 			keyDown(input.KeyCode)
 		end
 	end)
@@ -1220,7 +1246,7 @@ function Build.init()
 			return
 		end
 		local kind = input.UserInputType
-		if kind == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonA then
+		if kind == Enum.UserInputType.MouseButton1 then
 			release()
 		elseif kind == Enum.UserInputType.MouseButton2 then
 			BuildCamera.stopTurning()

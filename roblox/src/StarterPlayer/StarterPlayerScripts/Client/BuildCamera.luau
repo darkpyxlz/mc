@@ -120,12 +120,14 @@ local function step(dt: number)
 		end
 		right += math.max(key(Enum.KeyCode.D), key(Enum.KeyCode.Right)) - math.max(key(Enum.KeyCode.A), key(Enum.KeyCode.Left))
 		up += math.max(key(Enum.KeyCode.W), key(Enum.KeyCode.Up)) - math.max(key(Enum.KeyCode.S), key(Enum.KeyCode.Down))
-		if State.gamepad then
+		-- while a button is selected, the stick goes from button to button instead
+		if State.gamepad and not GuiService.SelectedObject then
 			for _, input in UserInputService:GetGamepadState(Enum.UserInputType.Gamepad1) do
 				local p = (input :: any).Position
-				if (input :: any).KeyCode == Enum.KeyCode.Thumbstick1 and p.Magnitude > 0.2 then
-					right += p.X
-					up += p.Y
+				if (input :: any).KeyCode == Enum.KeyCode.Thumbstick1 and p.Magnitude > 0.15 then
+					-- pushing it a little moves slowly, to aim at one cell
+					right += p.X * p.Magnitude
+					up += p.Y * p.Magnitude
 				elseif (input :: any).KeyCode == Enum.KeyCode.Thumbstick2 and p.Magnitude > 0.2 then
 					BuildCamera.turn(-p.X * dt * 2, 0)
 					BuildCamera.zoom(1 - p.Y * dt * 1.5)

@@ -26,19 +26,29 @@ The test player needs 28 minutes for the first launch and 2 hours 37 minutes for
 | Computer | Controller | Action |
 |---|---|---|
 | B | Y | Build mode on and off |
-| Click and hold a rock | Right trigger | Mine. Click a machine or the Core to open it |
-| Click or drag | A | Place in build mode. Belts follow the drag |
-| R, Shift+R | X | Rotate |
-| 1 to 9 | | Pick a building |
-| Q, E | D-pad down, up | One level down or up |
-| T | | Look straight down |
-| X or Delete | Y | Delete |
-| F | | Select an area |
-| C, M | | Copy, move |
-| Z | | Undo |
-| G | | Surge: double speed for 20 seconds |
+| Click and hold a rock | Hold right trigger | Mine. With a controller, the nearest rock is picked for you |
+| Click | Right trigger | Open the machine, the Core or the rocket you point at |
+| | D-pad | Go to the menu buttons |
+| G | X | Surge: double speed for 20 seconds |
 
-On a phone, everything has a button.
+In build mode:
+
+| Computer | Controller | Action |
+|---|---|---|
+| Click or drag | A | Place. Belts follow the drag |
+| Click a machine | A | Open it |
+| 1 to 9 | Bumpers, triggers | Pick a building, pick another kind |
+| R, Shift+R | X | Rotate |
+| X or Delete | Y | Delete |
+| Q, E | D-pad down, up | One level down or up |
+| Z | D-pad left | Undo |
+| C | D-pad right | Copy |
+| F | Click the left stick, then Select | Select an area |
+| M | | Move |
+| T | Click the right stick | Look straight down |
+| WASD, wheel, right-drag | Sticks | Move, zoom and turn the view |
+
+On a phone, everything has a button. With a controller, the buttons are listed on the screen.
 
 ## The folder
 
@@ -65,4 +75,4 @@ rojo build -o StarliftFactory.rbxl
 tests/all.sh
 ```
 
-The tests include an automatic player that clicks through the whole game with a mouse and with touch, and they check every window on four screen sizes. They run in the stand-in, so they do not replace trying the game in Studio.
+The tests include an automatic player that goes from the first rock to the second planet with a mouse, with touch and with a controller, and they check every window on four screen sizes. They run in the stand-in, so they do not replace trying the game in Studio.

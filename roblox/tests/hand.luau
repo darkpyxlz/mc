@@ -85,17 +85,9 @@ return function(client, touch)
 			table.insert(hand.problems, `there is no button {name or "?"}`)
 			return
 		end
-		local scroller = button:FindFirstAncestorWhichIsA("ScrollingFrame")
-		if scroller then
-			local r, s = Engine.rect(button), Engine.rect(scroller)
-			local at = scroller.CanvasPosition
-			local dx, dy = 0, 0
-			if r.y + r.h > s.y + s.h then dy = r.y + r.h - s.y - s.h + 6 elseif r.y < s.y then dy = r.y - s.y - 6 end
-			if r.x + r.w > s.x + s.w then dx = r.x + r.w - s.x - s.w + 6 elseif r.x < s.x then dx = r.x - s.x - 6 end
-			if dx ~= 0 or dy ~= 0 then
-				scroller.CanvasPosition = V2.new(math.max(0, at.X + dx), math.max(0, at.Y + dy))
-				hand.wait(0.05)
-			end
+		if button:FindFirstAncestorWhichIsA("ScrollingFrame") then
+			Engine.reveal(button)
+			hand.wait(0.05)
 		end
 		local r = Engine.rect(button)
 		local x, y = r.x + r.w / 2, r.y + r.h / 2
