@@ -7,6 +7,7 @@ local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
 local Buildings = require("@game/ReplicatedStorage/Shared/Buildings")
+local Items = require("@game/ReplicatedStorage/Shared/Items")
 local Grid = require("@game/ReplicatedStorage/Shared/Grid")
 local Places = require("@game/ReplicatedStorage/Shared/Places")
 local Rules = require("@game/ReplicatedStorage/Shared/Rules")
@@ -29,16 +30,18 @@ local ringScale: any = nil
 local label: any = nil
 
 -- The closest ore of a kind on the land the player owns, preferring places without a drill.
-local function oreSpot(item: string): Vector3?
+-- near = closest to this place instead of the Core.
+local function oreSpot(item: string, near: Vector3?): Vector3?
 	local plot = State.mine()
 	if not plot then
 		return nil
 	end
+	local middle = if near then Places.plot(State.plot):PointToObjectSpace(near) / Grid.CELL else Vector3.zero
 	local best: Vector3?, bestAt = nil, math.huge
 	for _, patch in State.planet().patches do
 		if patch.ore == item and patch.land <= plot.info.land and not patch.node then
 			local x, z = patch.x + patch.w / 2, patch.z + patch.d / 2
-			local far = math.abs(x) + math.abs(z)
+			local far = math.abs(x - middle.X) + math.abs(z - middle.Z)
 			local free = false
 			for i = 0, patch.w - 1 do
 				for j = 0, patch.d - 1 do
@@ -58,15 +61,22 @@ local function oreSpot(item: string): Vector3?
 	return if best then (Places.plot(State.plot) * CFrame.new(best)).Position else nil
 end
 
--- What to point at: a place in the world, an object on the screen, and a word for the ring.
+local function name(item: string): string
+	local found = Items.byId[item]
+	return if found then found.name else item
+end
+
+-- What to point at: a place in the world, an object on the screen, and a word for it.
 function Guide.target(): (Vector3?, any, string?)
 	local quest = State.quest()
-	if not quest or not quest.guide or not State.setting("hints", true) or State.me.rocket.launched then
+	if not quest or not quest.guide or not State.setting("hints", true) or State.me.rocket.launched or not Hud.visible() then
 		return nil, nil, nil
 	end
 	local kind, what = string.match(quest.guide, "^(%w+):?(.*)$")
 	if kind == "ore" and what then
-		return oreSpot(what), nil, nil
+		local character = State.player.Character
+		local root = if character then character.PrimaryPart else nil
+		return oreSpot(what, if quest.kind == "mine" and root then root.Position else nil), nil, name(what)
 	elseif kind == "build" and what then
 		local def = Buildings.byId[what]
 		if not Rules.unlocked(State.me, what) then
@@ -79,7 +89,7 @@ function Guide.target(): (Vector3?, any, string?)
 			end
 			return nil, BuildBar.cards[what], "Pick"
 		elseif def.kind == "drill" and quest.what == "drill" then
-			return oreSpot("iron_ore"), nil, nil
+			return oreSpot("iron_ore"), nil, "Iron Ore"
 		end
 	elseif kind == "panel" and what then
 		if Windows.current then
@@ -95,14 +105,28 @@ end
 local function makeArrow(): Model
 	local model = Instance.new("Model")
 	model.Name = "GuideArrow"
-	local color = rgb(0xFFD84A)
-	Parts.make(model, "Cylinder", Vector3.new(4.4, 1.5, 1.5), CFrame.new(0, 4.4, 0) * Parts.UP, color, { material = "Neon" })
+	local color, edge = rgb(0xFFD84A), rgb(0xFF9A2F)
+	Parts.make(model, "Cylinder", Vector3.new(7, 2.6, 2.6), CFrame.new(0, 9, 0) * Parts.UP, color, { material = "Neon" })
 	-- a cone out of slices
-	for i = 0, 6 do
-		Parts.disc(model, 0.5 + i * 0.62, 0.42, CFrame.new(0, 0.2 + i * 0.36, 0), color, { material = "Neon" })
+	for i = 0, 7 do
+		Parts.disc(model, 0.8 + i * 1.02, 0.76, CFrame.new(0, 0.4 + i * 0.72, 0), if i == 7 then edge else color, { material = "Neon" })
 	end
 	model.WorldPivot = CFrame.identity
 	return model
+end
+
+-- the sign above the arrow: what it is, and how far
+local function makeSign(parent: BasePart): (BillboardGui, TextLabel)
+	local gui = Instance.new("BillboardGui")
+	gui.Name = "Sign"
+	gui.Size = UDim2.fromOffset(200, 48)
+	gui.StudsOffsetWorldSpace = Vector3.new(0, 19, 0)
+	gui.AlwaysOnTop = true
+	gui.LightInfluence = 0
+	gui.MaxDistance = 1000
+	gui.Parent = parent
+	local text = Kit.title("", 20, { Size = UDim2.fromScale(1, 1), TextColor3 = 0xFFE88A, Parent = gui })
+	return gui, text
 end
 
 function Guide.start()
@@ -112,18 +136,19 @@ function Guide.start()
 	local shape = makeArrow()
 	local tip = Parts.make(folder, "Ball", Vector3.one * 0.2, CFrame.identity, rgb(0xFFD84A), { transparency = 1 })
 	local to = Parts.attachment(tip)
+	local sign, signText = makeSign(tip)
 
 	local trail = Instance.new("Beam")
 	trail.Texture = "rbxasset://textures/gradient.png"
-	trail.TextureLength = 5
-	trail.TextureSpeed = 2.4
+	trail.TextureLength = 7
+	trail.TextureSpeed = 1.6
 	trail.TextureMode = Enum.TextureMode.Static
-	trail.Width0, trail.Width1 = 1.1, 1.1
-	trail.LightEmission = 1
+	trail.Width0, trail.Width1 = 1.6, 1.6
+	trail.LightEmission = 0.6
 	trail.LightInfluence = 0
 	trail.FaceCamera = true
-	trail.Color = ColorSequence.new(rgb(0xFFE88A))
-	trail.Transparency = NumberSequence.new(0.35)
+	trail.Color = ColorSequence.new(rgb(0xFFE88A), rgb(0xFF9A2F))
+	trail.Transparency = NumberSequence.new(0.15)
 	trail.Attachment1 = to
 	trail.Enabled = false
 	trail.Parent = folder
@@ -137,30 +162,44 @@ function Guide.start()
 	label = Kit.title("👇", 40, { Size = UDim2.fromOffset(120, 60), AnchorPoint = Vector2.new(0.5, 1), Visible = false, Parent = layer })
 
 	local dressed: Model? = nil
+	local spot: Vector3?, button: any, word: string? = nil, nil, nil
+	local looked = 0
 	RunService.RenderStepped:Connect(function()
 		local t = os.clock()
-		local spot, button = Guide.target()
+		if t - looked > 0.15 then
+			looked = t
+			spot, button, word = Guide.target()
+		end
 
 		-- in the world
 		if spot then
 			shape.Parent = folder
-			local bob = math.abs(math.sin(t * 3.4)) * 2
-			shape:PivotTo(CFrame.new(spot + Vector3.new(0, 5 + bob, 0)) * CFrame.Angles(0, t * 2, 0))
-			tip.CFrame = CFrame.new(spot + Vector3.new(0, 2, 0))
+			local bob = math.abs(math.sin(t * 3.4)) * 3
+			-- smaller from above, where it would cover what it points at
+			local size = if Build.open then 0.5 else 1
+			if shape:GetScale() ~= size then
+				shape:ScaleTo(size)
+			end
+			shape:PivotTo(CFrame.new(spot + Vector3.new(0, 4 + bob * size, 0)) * CFrame.Angles(0, t * 2, 0))
+			tip.CFrame = CFrame.new(spot + Vector3.new(0, 1.5, 0))
 			local character = State.player.Character
 			local root = if character then character.PrimaryPart else nil
 			if character and root and dressed ~= character then
 				dressed = character
 				from = Parts.attachment(root, Vector3.new(0, -2, 0))
 			end
+			local far = if root then (root.Position - spot).Magnitude else 0
 			trail.Attachment0 = from
-			trail.Enabled = root ~= nil and not Build.open and (root.Position - spot).Magnitude > 14
+			trail.Enabled = root ~= nil and not Build.open and far > 14
+			sign.Enabled = true
+			signText.Text = if far > 14 then `{word or ""} · {math.floor(far)} m` else word or ""
 		else
 			shape.Parent = nil
 			trail.Enabled = false
+			sign.Enabled = false
 		end
 
-		-- on the screen
+	-- on the screen
 		local shown = button ~= nil and button.AbsoluteSize.X > 0 and button.Visible
 		ring.Visible = shown
 		label.Visible = shown

@@ -56,7 +56,7 @@ function Core.new(parent: Instance, cf: CFrame, accent: number, accent2: number,
 			for side = 0, 3 do
 				local turn = CFrame.Angles(0, side * math.pi / 2, 0)
 				for i = -1.5, 1.5 do
-					Parts.make(folder, "Block", Vector3.new(2.6, 2.8, 0.3), cf * CFrame.new(0, y + 2.7, 0) * turn * CFrame.new(i * 3.9, 0, 6.75), a2, { material = "Neon" })
+					Parts.make(folder, "Block", Vector3.new(2.6, 2.8, 0.3), cf * CFrame.new(0, y + 2.7, 0) * turn * CFrame.new(i * 3.9, 0, 6.75), a2:Lerp(dark, 0.25), { material = "Neon" })
 				end
 			end
 		end
@@ -84,8 +84,8 @@ function Core.new(parent: Instance, cf: CFrame, accent: number, accent2: number,
 		end
 		local light = Instance.new("PointLight")
 		light.Color = a
-		light.Range = 60
-		light.Brightness = 2.4
+		light.Range = 56
+		light.Brightness = 1.1
 		light.Parent = self.orb
 		self.light = light
 		self.sparks = Particles.emitter(self.orb, "orbit", {
@@ -119,7 +119,7 @@ function Core.step(self: Core, dt: number, t: number)
 		self.pulse *= math.exp(-dt * 5)
 		self.orb.Size = Vector3.one * (7 + self.pulse * 1.6)
 		if self.light then
-			self.light.Brightness = 2.4 + self.pulse * 3
+			self.light.Brightness = 1.1 + self.pulse * 2
 		end
 	end
 end

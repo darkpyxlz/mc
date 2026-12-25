@@ -48,7 +48,7 @@ function Island.new(parent: Instance, plot: State.Plot, mine: boolean)
 		look = look,
 		detail = detail,
 		wild = {} :: { Scenery.Wild },
-		floaters = {} :: { { part: BasePart, cf: CFrame, phase: number } },
+		floaters = {} :: { Scenery.Floater },
 		deck = nil :: Folder?,
 		ores = nil :: Folder?,
 		rocks = {} :: { [number]: { Rock } }, -- by cell
@@ -120,6 +120,9 @@ function Island.scenery(self: Island)
 	Scenery.falls(folder, self.cf, planet, seed)
 	self.wild = Scenery.wild(folder, self.cf, planet, self.info.land, seed, much)
 	self.floaters = Scenery.floaters(folder, self.cf, planet, seed, if self.mine then 14 else 5)
+	for _, floater in Scenery.landmarks(folder, self.cf, planet, seed, self.mine) do
+		table.insert(self.floaters, floater)
+	end
 
 	-- glowing rails along the bridges
 	local accent = rgb(self.look.accent)

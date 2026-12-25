@@ -16,9 +16,9 @@ Quality.level = 2 -- 0 low, 1 medium, 2 high
 
 local AUTO = 3
 local LEVELS = {
-	[0] = { particles = 0.3, items = 130, moving = 70, perFrame = 6, shadows = false },
-	[1] = { particles = 0.65, items = 280, moving = 170, perFrame = 10, shadows = true },
-	[2] = { particles = 1, items = 420, moving = 260, perFrame = 14, shadows = true },
+	[0] = { particles = 0.3, items = 130, moving = 70, perFrame = 6, lights = 0, shadows = false },
+	[1] = { particles = 0.65, items = 280, moving = 170, perFrame = 10, lights = 8, shadows = true },
+	[2] = { particles = 1, items = 420, moving = 260, perFrame = 14, lights = 24, shadows = true },
 }
 
 local auto = 2 -- what Auto uses at the moment
@@ -31,6 +31,7 @@ local function apply()
 	Flow.cap = row.items
 	FactoryView.moving = row.moving
 	FactoryView.perFrame = row.perFrame
+	FactoryView.lights = row.lights
 	Lighting.GlobalShadows = row.shadows
 end
 

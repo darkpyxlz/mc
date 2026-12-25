@@ -119,36 +119,40 @@ end
 type Maker = (Instance, CFrame, any, Rng) -> ()
 
 local function leafTree(parent: Instance, cf: CFrame, look: any, r: Rng)
-	local h = r.next(6, 11)
-	Parts.make(parent, "Block", Vector3.new(1.4, h, 1.4), cf * CFrame.new(0, h / 2, 0), rgb(0x7A5238), { solid = true, shadow = true })
-	local color = rgb(look.plant):Lerp(rgb(look.plant2), r.next(0, 0.8))
+	local h = r.next(5, 9)
+	local big = r.next(5.5, 8)
+	Parts.disc(parent, 1.5, h, cf * CFrame.new(0, h / 2, 0), rgb(0x7A5238), { solid = true, shadow = true })
+	local color = rgb(look.plant):Lerp(rgb(look.plant2), r.next(0, 0.7))
+	Parts.make(parent, "Ball", Vector3.one * big, cf * CFrame.new(0, h + big * 0.28, 0), color, { shadow = true })
 	for i = 1, 3 do
-		local w = r.next(5, 7.5) * (1.25 - i * 0.22)
+		local w = big * r.next(0.5, 0.75)
+		local a = i * 2.1 + r.next(-0.4, 0.4)
 		Parts.make(
-			parent,
-			"Block",
-			Vector3.new(w, w * 0.62, w),
-			cf * CFrame.new(r.next(-1, 1), h + i * 2.1 - 2, r.next(-1, 1)) * CFrame.Angles(0, r.next(0, 1.5), 0),
-			color:Lerp(Color3.new(1, 1, 1), i * 0.06),
-			{ shadow = i == 1 }
+			parent, "Ball", Vector3.one * w,
+			cf * CFrame.new(math.cos(a) * big * 0.42, h + big * r.next(0.05, 0.62), math.sin(a) * big * 0.42),
+			color:Lerp(rgb(look.plant2), 0.15 + i * 0.12)
 		)
+	end
+	-- glowing fruit
+	if r.next(0, 1) < 0.4 then
+		for i = 1, 3 do
+			local a = i * 2.1
+			Parts.make(parent, "Ball", Vector3.one * 0.8, cf * CFrame.new(math.cos(a) * big * 0.56, h + big * 0.1, math.sin(a) * big * 0.56), rgb(0xFFD24A), { material = "Neon" })
+		end
 	end
 end
 
 local function pine(parent: Instance, cf: CFrame, look: any, r: Rng)
-	local h = r.next(9, 15)
-	Parts.make(parent, "Block", Vector3.new(1.2, 3, 1.2), cf * CFrame.new(0, 1.5, 0), rgb(0x5A6B8A), { solid = true })
-	for i = 0, 2 do
-		local w = (6.6 - i * 1.8) * h / 12
-		Parts.make(
-			parent,
-			"Block",
-			Vector3.new(w, h * 0.27, w),
-			cf * CFrame.new(0, 3 + i * h * 0.24, 0) * CFrame.Angles(0, i * 0.5, 0),
-			rgb(look.plant):Lerp(rgb(look.plant2), 0.3 + i * 0.3),
-			{ shadow = i == 0 }
+	local h = r.next(10, 17)
+	Parts.disc(parent, 1.4, 3, cf * CFrame.new(0, 1.5, 0), rgb(0x5A6B8A), { solid = true })
+	for i = 0, 4 do
+		local w = (7.6 - i * 1.6) * h / 13
+		Parts.disc(
+			parent, math.max(0.8, w), h * 0.17, cf * CFrame.new(0, 3 + (i + 0.5) * h * 0.17, 0),
+			rgb(look.plant):Lerp(rgb(look.plant2), i % 2 * 0.75 + 0.1), { shadow = i == 0 }
 		)
 	end
+	Parts.make(parent, "Ball", Vector3.one * 0.9, cf * CFrame.new(0, 3.4 + h * 0.85, 0), rgb(look.accent2), { material = "Neon" })
 end
 
 local function cactus(parent: Instance, cf: CFrame, look: any, r: Rng)
@@ -223,6 +227,54 @@ local function lavaPool(parent: Instance, cf: CFrame, look: any, r: Rng)
 	Particles.emitter(pool, "ember", { EmissionDirection = Enum.NormalId.Right, Rate = 5 })
 end
 
+-- Small things on the ground, one to three parts each
+local FLOWERS = { 0xFF6BD6, 0xFFD84A, 0xFFFFFF, 0xFF7A5C, 0x9BD8FF }
+local function tuft(parent: Instance, cf: CFrame, planet: number, look: any, r: Rng)
+	local kind = r.next(0, 1)
+	if planet == 1 then
+		if kind < 0.55 then
+			for i = -1, 1 do
+				Parts.make(
+					parent, "Block", Vector3.new(0.3, r.next(1.2, 2.3), 0.5),
+					cf * CFrame.new(i * 0.5, 0.7, r.next(-0.3, 0.3)) * CFrame.Angles(0, r.next(0, 3), i * -0.35), rgb(look.plant):Lerp(rgb(look.plant2), r.next(0.1, 0.8))
+				)
+			end
+		else
+			local h = r.next(1.2, 2.2)
+			Parts.make(parent, "Block", Vector3.new(0.2, h, 0.2), cf * CFrame.new(0, h / 2, 0), rgb(look.plant))
+			Parts.make(parent, "Ball", Vector3.one * r.next(0.8, 1.3), cf * CFrame.new(0, h, 0), rgb(FLOWERS[math.floor(r.next(1, 5.999))]), { material = "Neon" })
+		end
+	elseif planet == 2 then
+		local w = r.next(0.9, 2.2)
+		Parts.make(parent, "Block", Vector3.new(w, w * 0.7, w), cf * CFrame.new(0, w * 0.2, 0) * CFrame.Angles(0.3, 0, 0.2), rgb(look.cliff):Lerp(rgb(0x140C10), 0.4))
+		if kind < 0.6 then
+			Parts.make(parent, "Block", Vector3.new(w * 0.5, w * 0.8, w * 0.5), cf * CFrame.new(0, w * 0.3, 0) * CFrame.Angles(0.3, 0.7, 0.2), rgb(look.accent), { material = "Neon" })
+		end
+	elseif planet == 3 then
+		if kind < 0.5 then
+			Parts.disc(parent, r.next(2.5, 6), 0.6, cf * CFrame.new(0, 0.1, 0), rgb(0xFFFFFF))
+		else
+			for i = 1, 2 do
+				local h = r.next(1.2, 3)
+				Parts.make(parent, "Block", Vector3.new(0.5, h, 0.5), cf * CFrame.new(i * 0.7, h * 0.35, 0) * CFrame.Angles(0.2, i, i * 0.5 - 0.7), rgb(look.crystal), { material = "Neon", transparency = 0.2 })
+			end
+		end
+	elseif planet == 4 then
+		if kind < 0.6 then
+			for i = -1, 1 do
+				Parts.make(parent, "Block", Vector3.new(0.25, r.next(1.4, 2.6), 0.25), cf * CFrame.new(i * 0.4, 0.8, 0) * CFrame.Angles(0, i, i * -0.4), rgb(0xE8C46A):Lerp(rgb(look.plant), r.next(0, 0.6)))
+			end
+		else
+			local w = r.next(0.6, 1.3)
+			Parts.make(parent, "Block", Vector3.one * w, cf * CFrame.new(0, w * 0.3, 0) * CFrame.Angles(0.5, 0.3, 0.6), rgb(look.accent), { material = "Neon" })
+		end
+	else
+		local h = r.next(0.8, 2.4)
+		Parts.disc(parent, 0.35, h, cf * CFrame.new(0, h / 2, 0), rgb(0xD8C8FF))
+		Parts.disc(parent, h * 0.9, 0.4, cf * CFrame.new(0, h, 0), rgb(if kind < 0.5 then look.accent2 else look.crystal), { material = "Neon" })
+	end
+end
+
 local MAKERS: { { { any } } } = {
 	{ { leafTree, 7 }, { rocks, 2 }, { crystals, 1 } },
 	{ { deadTree, 3 }, { rocks, 3 }, { lavaPool, 3 }, { crystals, 2 } },
@@ -268,40 +320,198 @@ function Scenery.wild(parent: Instance, cf: CFrame, planet: number, land: number
 	for ring = 2, 7 do
 		local inner = Grid.LAND[ring - 1] * Grid.CELL
 		local outer = if ring == 7 then HALF else Grid.LAND[ring] * Grid.CELL
+		if ring <= land then
+			continue
+		end
 		local folder = Instance.new("Folder")
 		folder.Name = `Wild{ring}`
-		local count = math.floor((outer * outer - inner * inner) / 620 * detail * (if ring == 7 then 1.3 else 1))
-		for _ = 1, count do
-			-- a random spot between the inner and the outer square
-			local a, b = r.next(inner + 3, outer - 3), r.next(-outer + 3, outer - 3)
+		-- a random spot between the inner and the outer square
+		local function spot(margin: number): (number, number)
+			local a, b = r.next(inner + margin, outer - margin), r.next(-outer + margin, outer - margin)
 			local side = math.floor(r.next(0, 3.999))
-			local x, z = a, b
-			if side == 1 then
-				x, z = -a, b
+			if side == 0 then
+				return a, b
+			elseif side == 1 then
+				return -a, b
 			elseif side == 2 then
-				x, z = b, a
-			elseif side == 3 then
-				x, z = b, -a
+				return b, a
 			end
-			local maker = pick()
-			local turn = r.next(0, 6.28)
-			-- keep the way to the bridges and the rocket free
-			if math.abs(x) > 11 and not onOre(x, z) and ring > land then
+			return b, -a
+		end
+		-- keep the way to the bridges and the rocket free
+		local function free(x: number, z: number): boolean
+			return math.abs(x) > 11 and not onOre(x, z)
+		end
+		local area = outer * outer - inner * inner
+		for _ = 1, math.floor(area / 360 * detail) do
+			local x, z = spot(3)
+			local maker, turn = pick(), r.next(0, 6.28)
+			if free(x, z) then
 				maker(folder, cf * CFrame.new(x, 0, z) * CFrame.Angles(0, turn, 0), look, r)
 			end
 		end
-		if ring > land then
-			folder.Parent = parent
-			table.insert(out, { ring = ring, model = folder })
-		else
-			folder:Destroy()
+		if detail >= 1 then
+			for i = 1, math.floor(area / 1100) do
+				-- patches of another shade
+				local x, z = spot(6)
+				local w = r.next(7, 15)
+				if math.abs(x) + w / 2 < outer and math.abs(z) + w / 2 < outer and math.max(math.abs(x), math.abs(z)) - w / 2 > inner and free(x, z) then
+					Parts.disc(folder, w, 0.1, cf * CFrame.new(x, 0.02 + i * 0.004, z), rgb(look.ground):Lerp(rgb(if i % 2 == 0 then look.plant else look.plant2), 0.22))
+				end
+			end
+			for _ = 1, math.floor(area / 170) do
+				local x, z = spot(1)
+				if free(x, z) then
+					tuft(folder, cf * CFrame.new(x, 0, z) * CFrame.Angles(0, r.next(0, 6.28), 0), planet, look, r)
+				end
+			end
 		end
+		folder.Parent = parent
+		table.insert(out, { ring = ring, model = folder })
+	end
+	return out
+end
+
+export type Floater = { part: BasePart, cf: CFrame, phase: number }
+
+-- Two small islands behind the big one, left and right of the rocket, each with something to look at.
+function Scenery.landmarks(parent: Instance, cf: CFrame, planet: number, seed: number, mine: boolean): { Floater }
+	local look = Planets.list[planet].look
+	local r = rng(seed + 404)
+	local out: { Floater } = {}
+	local white = Color3.new(1, 1, 1)
+	for side = -1, if mine then 1 else -1, 2 do
+		local folder = Instance.new("Folder")
+		folder.Name = "Landmark"
+		local top = cf * CFrame.new(side * 96, 8 + (side + 1) * 4, -186)
+		local function box(w: number, h: number, d: number, x: number, y: number, z: number, color: Color3, options: Parts.Options?, turn: CFrame?): Part
+			return Parts.make(folder, "Block", Vector3.new(w, h, d), top * CFrame.new(x, y, z) * (turn or CFrame.identity), color, options)
+		end
+		local function disc(w: number, h: number, x: number, y: number, z: number, color: Color3, options: Parts.Options?): Part
+			return Parts.disc(folder, w, h, top * CFrame.new(x, y, z), color, options)
+		end
+		local function ball(w: number, x: number, y: number, z: number, color: Color3, options: Parts.Options?): Part
+			return Parts.make(folder, "Ball", Vector3.one * w, top * CFrame.new(x, y, z), color, options)
+		end
+		local function float(part: BasePart)
+			table.insert(out, { part = part, cf = part.CFrame, phase = r.next(0, 6) })
+		end
+		-- the rock it stands on
+		disc(46, 3, 0, -1.5, 0, rgb(look.ground))
+		disc(47, 0.8, 0, -2, 0, rgb(look.accent), { material = "Neon" })
+		for i = 1, 4 do
+			local w = ({ 40, 31, 21, 10 })[i]
+			local rock = box(w, 11, w * 0.9, 0, 1 - i * 8, 0, rgb(look.cliff):Lerp(rgb(0x05060C), i * 0.08), nil, CFrame.Angles(0, i * 0.7, 0))
+			rock.Material = Parts.material(look.cliffMaterial)
+		end
+
+		if planet == 1 then
+			if side < 0 then
+				-- the great tree
+				disc(6, 26, 0, 13, 0, rgb(0x7A5238))
+				for i = 0, 4 do
+					box(8, 3, 2, 0, 1.2, 0, rgb(0x6A4630), nil, CFrame.Angles(0, i * 1.26, 0) * CFrame.new(3.6, 0, 0) * CFrame.Angles(0, 0, -0.35))
+				end
+				ball(22, 0, 34, 0, rgb(look.plant))
+				for i = 0, 5 do
+					local a = i * 1.05
+					ball(14 + i % 2 * 3, math.cos(a) * 11, 28 + i % 3 * 4, math.sin(a) * 11, rgb(look.plant):Lerp(rgb(look.plant2), 0.25 + i % 3 * 0.25))
+				end
+				for i = 0, 8 do
+					local a = i * 0.7
+					ball(1.8, math.cos(a) * 16.5, 21 + i % 3 * 5, math.sin(a) * 16.5, rgb(if i % 2 == 0 then 0xFFD84A else 0xFF8AE0), { material = "Neon" })
+				end
+			else
+				-- giant flowers
+				for i = 0, 2 do
+					local a = i * 2.1 + 0.4
+					local x, z, h = math.cos(a) * 10, math.sin(a) * 10, 16 + i * 7
+					disc(1.6, h, x, h / 2, z, rgb(look.plant))
+					local color = rgb(({ 0xFF6BD6, 0xFFB52E, 0x7FD1FF })[i + 1])
+					for petal = 0, 5 do
+						box(6.4, 0.7, 3.4, x, h, z, color, { material = "Neon", transparency = 0.1 }, CFrame.Angles(0, petal * math.pi / 3, 0) * CFrame.new(4.2, 0.6, 0) * CFrame.Angles(0, 0, 0.35))
+					end
+					ball(4.4, x, h + 0.6, z, rgb(0xFFF0A8), { material = "Neon" })
+				end
+			end
+		elseif planet == 2 then
+			-- a volcano, and a smaller one
+			local size = if side < 0 then 1 else 0.7
+			for i = 0, 6 do
+				disc((40 - i * 4.6) * size, 5 * size, 0, (i * 4.6 + 2) * size, 0, rgb(look.cliff):Lerp(rgb(0x140C10), 0.25 + i % 2 * 0.2)).Material = Parts.material(look.cliffMaterial)
+			end
+			local lava = disc(10.5 * size, 0.8, 0, 34.8 * size, 0, rgb(0xFFB52E), { material = "Neon" })
+			for i = 0, 3 do
+				local a = i * 1.57 + 0.5
+				box(26 * size, 1.4, 2.6 * size, 0, 0, 0, rgb(look.accent), { material = "Neon" }, CFrame.Angles(0, a, 0) * CFrame.new(13.4 * size, 18.4 * size, 0) * CFrame.Angles(0, 0, -1.02))
+			end
+			local up = Enum.NormalId.Right
+			Particles.emitter(lava, "smoke", { EmissionDirection = up, Rate = 7, Speed = NumberRange.new(9, 14), Lifetime = NumberRange.new(4, 6), Size = Particles.numbers(6, 22), Color = Particles.colors(rgb(0x5A3A38), rgb(0x2A1A1E)) })
+			Particles.emitter(lava, "ember", { EmissionDirection = up, Rate = 24, Speed = NumberRange.new(16, 30), Lifetime = NumberRange.new(1.5, 2.6), Size = Particles.numbers(1.5, 0.3), Acceleration = Vector3.new(0, -14, 0) })
+		elseif planet == 3 then
+			-- a palace of ice
+			for i = 0, 7 do
+				local a = i * 0.785
+				local far = if i % 2 == 0 then 9 else 14
+				local h = if i % 2 == 0 then r.next(26, 40) else r.next(12, 20)
+				box(5, h, 5, 0, 0, 0, rgb(look.crystal):Lerp(white, i % 3 * 0.3), { material = if i % 2 == 0 then "Glass" else "Neon", transparency = 0.25 },
+					CFrame.Angles(0, a, 0) * CFrame.new(far, h * 0.42, 0) * CFrame.Angles(0, 0.6, -0.16))
+			end
+			box(7, 52, 7, 0, 25, 0, rgb(look.accent2):Lerp(white, 0.35), { material = "Neon", transparency = 0.1 }, CFrame.Angles(0, 0.78, 0))
+			local star = ball(6, 0, 57, 0, white, { material = "Neon" })
+			float(star)
+			Particles.emitter(star, "frost", { Rate = 8, Size = Particles.numbers(4, 14), Lifetime = NumberRange.new(3, 5) })
+		elseif planet == 4 then
+			if side < 0 then
+				-- the golden pyramid with its floating tip
+				for i = 0, 5 do
+					box(36 - i * 5.4, 4.4, 36 - i * 5.4, 0, 2.2 + i * 4.4, 0, rgb(look.ground):Lerp(rgb(0xFFF0C0), i % 2 * 0.25)).Material = Enum.Material.Sandstone
+					box(36.2 - i * 5.4, 0.5, 36.2 - i * 5.4, 0, 4.2 + i * 4.4, 0, rgb(look.accent), { material = "Neon" })
+				end
+				float(box(7, 7, 7, 0, 36, 0, rgb(0xFFE27A), { material = "Neon" }, CFrame.Angles(0.615, 0, 0.785)))
+				disc(1.4, 200, 0, 140, 0, rgb(0xFFE27A), { material = "Neon", transparency = 0.55 })
+			else
+				-- the sun gate
+				for x = -1, 1, 2 do
+					box(6, 34, 6, x * 14, 17, 0, rgb(look.cliff)).Material = Enum.Material.Sandstone
+					box(6.4, 1, 6.4, x * 14, 30, 0, rgb(look.accent), { material = "Neon" })
+					box(4, 6, 4, x * 14, 37, 0, rgb(0xFFE27A), { material = "Neon" }, CFrame.Angles(0, 0.78, 0))
+				end
+				float(ball(15, 0, 24, 0, rgb(0xFFB52E), { material = "Neon" }))
+				for i = 0, 11 do
+					box(1.2, 5, 1.2, 0, 24, 0, rgb(0xFFE27A), { material = "Neon" }, CFrame.Angles(0, 0, i * math.pi / 6) * CFrame.new(0, 12, 0))
+				end
+			end
+		else
+			if side < 0 then
+				-- a broken gate to somewhere else
+				for i = 0, 15 do
+					if i ~= 4 and i ~= 5 then
+						box(5, 7, 5, 0, 24, 0, rgb(look.cliff):Lerp(white, 0.12), nil, CFrame.Angles(0, 0, i * math.pi / 8) * CFrame.new(0, 20, 0) * CFrame.Angles(0, i, 0))
+						box(1.4, 7.4, 5.6, 0, 24, 0, rgb(look.accent), { material = "Neon" }, CFrame.Angles(0, 0, i * math.pi / 8 + 0.19) * CFrame.new(0, 19, 0) * CFrame.Angles(0, 0, 1.57))
+					end
+				end
+				local portal = Parts.make(folder, "Cylinder", Vector3.new(0.6, 33, 33), top * CFrame.new(0, 24, 0) * CFrame.Angles(0, math.pi / 2, 0), rgb(look.accent2), { material = "Neon", transparency = 0.45 })
+				Particles.emitter(portal, "orbit", { Rate = 30, Size = Particles.numbers(0.4, 3, 0), Speed = NumberRange.new(-14, -7), Lifetime = NumberRange.new(1, 2), Color = Particles.colors(white, rgb(look.accent2)) })
+			else
+				-- a small black hole
+				ball(15, 0, 26, 0, rgb(0x05030C))
+				for i = 0, 19 do
+					local a = i * math.pi / 10
+					box(1.2, 0.7, 5.6, 0, 26, 0, rgb(if i % 2 == 0 then 0xFFB54A else look.accent2), { material = "Neon" }, CFrame.Angles(0.35, a, 0.2) * CFrame.new(16, 0, 0))
+				end
+				for i = 0, 5 do
+					float(box(3 + i % 3, 5, 3, 0, 26, 0, rgb(look.crystal), { material = "Neon", transparency = 0.1 }, CFrame.Angles(0.35, i * 1.05, 0.2) * CFrame.new(23, i % 3 * 3 - 3, 0) * CFrame.Angles(i, i, 0)))
+				end
+			end
+		end
+		folder.Parent = parent
 	end
 	return out
 end
 
 -- Rocks floating next to the island. Returns them so they can bob up and down.
-function Scenery.floaters(parent: Instance, cf: CFrame, planet: number, seed: number, count: number): { { part: BasePart, cf: CFrame, phase: number } }
+function Scenery.floaters(parent: Instance, cf: CFrame, planet: number, seed: number, count: number): { Floater }
 	local look = Planets.list[planet].look
 	local r = rng(seed + 99)
 	local out = {}

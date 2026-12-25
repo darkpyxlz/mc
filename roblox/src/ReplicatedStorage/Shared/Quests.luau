@@ -57,7 +57,7 @@ Quests.planets = {
 		q("v17", "Open for business", "Accept a contract and finish it.", "contract", 1, nil, 800, 15, "panel:contracts"),
 		q("v18", "More room", "Buy your first land upgrade.", "land", 2, nil, 1000, 10, "panel:core"),
 		q("v19", "Crystal clear", "Research Glassmaking and make 15 Glass from quartz.", "make", 15, "glass", 1000, 5, "ore:quartz"),
-		q("v20", "Man of steel", "Research Steelworks and make 40 Steel.", "make", 40, "steel", 1500, 10, "build:foundry"),
+		q("v20", "Nerves of steel", "Research Steelworks and make 40 Steel.", "make", 40, "steel", 1500, 10, "build:foundry"),
 		q("v21", "Turbo time", "Research Mk2 and upgrade 4 machines.", "mk", 4, "2", 2500, 15, "panel:research"),
 		q("v22", "Better prices", "Upgrade the Market Uplink to level 3.", "uplink", 3, nil, 2500, 10, "panel:core"),
 		q("v23", "It moves!", "Research Mechanics and make 15 Motors.", "make", 15, "motor", 4000, 10, "build:assembler"),

@@ -983,6 +983,23 @@ function METHODS.PVInstance:PivotTo(cf)
 	end
 end
 METHODS.Model = {
+	GetScale = function(self)
+		return data(self).scale or 1
+	end,
+	ScaleTo = function(self, scale)
+		assert(scale > 0, "a scale must be above 0")
+		local d = data(self)
+		local change = scale / (d.scale or 1)
+		d.scale = scale
+		local pivot = METHODS.PVInstance.GetPivot(self)
+		for _, inst in I.GetDescendants(self) do
+			if data(inst).class.isA.BasePart then
+				inst.Size *= change
+				local offset = pivot:Inverse() * inst.CFrame
+				inst.CFrame = pivot * CF.new(offset.Position * change) * offset.Rotation
+			end
+		end
+	end,
 	GetExtentsSize = function(self)
 		local size = V3.new(1, 1, 1)
 		for _, inst in I.GetDescendants(self) do
@@ -1480,6 +1497,12 @@ local function mirror(client, inst)
 	end
 	for _, child in d.children do
 		mirror(client, child)
+	end
+	-- references to its own children, which did not exist a moment ago
+	for key, value in d.props do
+		if type(value) == "table" and getmetatable(value) == InstanceMeta and data(twin).props[key] == nil then
+			data(twin).props[key] = map[value]
+		end
 	end
 	return twin
 end

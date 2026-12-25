@@ -81,7 +81,7 @@ local character = a.player.Character
 local Places = server.require("src/ReplicatedStorage/Shared/Places.luau")
 local function onIsland(client, index)
 	local spot = client.player.Character and client.player.Character:GetPivot().Position
-	return spot ~= nil and (spot - Places.plot(index).Position).Magnitude < 60
+	return spot ~= nil and (spot - Places.plot(index).Position).Magnitude < Places.ISLAND_HALF
 end
 check("character on the island", character and onIsland(a, 1))
 

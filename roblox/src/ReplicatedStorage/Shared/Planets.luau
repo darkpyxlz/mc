@@ -60,7 +60,7 @@ local list: { any } = {
 			ground = 0x57C84D, groundMaterial = "Grass", cliff = 0x8A6B52, cliffMaterial = "Slate", path = 0x3B4A63,
 			accent = 0x57FFB0, accent2 = 0x39C6FF, plant = 0x2FAE5A, plant2 = 0x9BF25B, crystal = 0x7CFFD0,
 			ambient = 0x7A93B5, outdoor = 0x9FB6D6, brightness = 2.6, clock = 14.2, fogColor = 0xBFE4FF, decay = 0x6FA8DC,
-			density = 0.28, haze = 1.2, glare = 0.3, tint = 0xFFFDF5, contrast = 0.08, saturation = 0.18, bloom = 0.7,
+			density = 0.24, haze = 1.0, glare = 0.3, tint = 0xFFFDF5, contrast = 0.08, saturation = 0.18, bloom = 0.7,
 			particles = "pollen", stars = 1500, orbColor = 0xFFE9A8,
 		},
 	},
@@ -95,9 +95,9 @@ local list: { any } = {
 			},
 		},
 		look = {
-			ground = 0x3A2E33, groundMaterial = "Basalt", cliff = 0x231A1F, cliffMaterial = "Basalt", path = 0x4A2A2A,
+			ground = 0x6B4C48, groundMaterial = "Basalt", cliff = 0x46302F, cliffMaterial = "Basalt", path = 0x59383A,
 			accent = 0xFF6A2B, accent2 = 0xFFC13D, plant = 0x7A2E22, plant2 = 0xFF7A3D, crystal = 0xFF5A2B,
-			ambient = 0x6B4038, outdoor = 0x8A5A4A, brightness = 2.0, clock = 17.6, fogColor = 0xFF8A5A, decay = 0x7A2A1A,
+			ambient = 0x8A5A50, outdoor = 0xA8705C, brightness = 2.3, clock = 17.6, fogColor = 0xFF8A5A, decay = 0x7A2A1A,
 			density = 0.36, haze = 2.2, glare = 0.6, tint = 0xFFF0E2, contrast = 0.12, saturation = 0.12, bloom = 0.95,
 			particles = "ember", stars = 2500, orbColor = 0xFF8A4A,
 		},
@@ -208,9 +208,9 @@ local list: { any } = {
 			},
 		},
 		look = {
-			ground = 0x2A1C4A, groundMaterial = "Slate", cliff = 0x150C28, cliffMaterial = "Basalt", path = 0x3A2468,
+			ground = 0x4B3585, groundMaterial = "Slate", cliff = 0x2C1C52, cliffMaterial = "Basalt", path = 0x46307E,
 			accent = 0xC46BFF, accent2 = 0xFF5CC8, plant = 0x6B3FD0, plant2 = 0xFF8AF2, crystal = 0xB45CFF,
-			ambient = 0x5A4488, outdoor = 0x6A5498, brightness = 1.6, clock = 0.4, fogColor = 0x5A3A9A, decay = 0x2A1458,
+			ambient = 0x7A62B0, outdoor = 0x8A74C0, brightness = 1.9, clock = 0.4, fogColor = 0x5A3A9A, decay = 0x2A1458,
 			density = 0.3, haze = 1.4, glare = 0.4, tint = 0xF6EEFF, contrast = 0.14, saturation = 0.2, bloom = 1.1,
 			particles = "void", stars = 6000, orbColor = 0xD8A8FF,
 		},
@@ -248,7 +248,8 @@ end
 for index, planet in list do
 	planet.index = index
 	planet.patches = {}
-	local corners = { { -9, -8 }, { 5, -8 }, { 5, 4 }, { -9, 4 } }
+	-- the first two are in front of the place where players arrive
+	local corners = { { -9, 4 }, { 5, 4 }, { 5, -8 }, { -9, -8 } }
 	for land, slots in planet.ground do
 		for i, ore in slots do
 			if ore ~= "" then

@@ -11,7 +11,7 @@ local Parts = require("./Parts")
 local Particles = require("./Particles")
 
 export type Anim = { part: number, kind: string, speed: number, amount: number, axis: Vector3, pivot: Vector3, phase: number }
-export type Template = { model: Model, anims: { Anim }, emitters: { number }, named: { [string]: { number } }, height: number }
+export type Template = { model: Model, anims: { Anim }, emitters: { number }, lights: { number }, named: { [string]: { number } }, height: number }
 
 local rgb = Parts.rgb
 
@@ -35,6 +35,7 @@ local function newBuilder(model: Model, mk: number, accent: number, lite: boolea
 		skip = false,
 		anims = {} :: { Anim },
 		emitters = {} :: { number },
+		lights = {} :: { number },
 		named = {} :: { [string]: { number } },
 		count = 0,
 		height = 0,
@@ -117,7 +118,9 @@ function Builder.light(b: Builder, part: number, color: number, range: number, b
 		light.Range = range
 		light.Brightness = brightness or 1
 		light.Shadows = false
+		light.Enabled = false
 		light.Parent = b.model:GetChildren()[part]
+		table.insert(b.lights, part)
 	end
 end
 
@@ -769,7 +772,7 @@ function Models.template(t: string, mk: number, accent: number, lite: boolean): 
 		model.Name = t
 		local b = newBuilder(model, Buildings.mk[mk].color, accent, lite)
 		make[t](b)
-		template = { model = model, anims = b.anims, emitters = b.emitters, named = b.named, height = b.height }
+		template = { model = model, anims = b.anims, emitters = b.emitters, lights = b.lights, named = b.named, height = b.height }
 		templates[key] = template
 	end
 	return template
@@ -781,6 +784,7 @@ export type Built = {
 	offsets: { CFrame }, -- of every part, from the middle of the building
 	anims: { Anim },
 	emitters: { ParticleEmitter },
+	lights: { PointLight },
 	template: Template,
 }
 
@@ -808,7 +812,14 @@ function Models.build(t: string, mk: number, accent: number, lite: boolean, cf: 
 			end
 		end
 	end
-	return { model = model, parts = parts, offsets = offsets, anims = template.anims, emitters = emitters, template = template }
+	local lights = {}
+	for _, i in template.lights do
+		local light = parts[i]:FindFirstChildWhichIsA("PointLight")
+		if light then
+			table.insert(lights, light)
+		end
+	end
+	return { model = model, parts = parts, offsets = offsets, anims = template.anims, emitters = emitters, lights = lights, template = template }
 end
 
 -- Where an animated part is at time t.

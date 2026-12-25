@@ -11,7 +11,7 @@ Places.ISLAND_HALF = 134 -- half the width of an island
 Places.CORE_HALF = 8
 Places.PAD_Z = -186 -- rocket pad, relative to the middle of the island
 Places.PAD_HALF = 34
-Places.SPAWN = Vector3.new(0, 3, 30) -- relative to the middle of the island
+Places.SPAWN = Vector3.new(0, 3, 54) -- relative to the middle of the island: the first ore and the Core are in view
 Places.BRIDGE_HALF = 7
 
 local RINGS = { { count = 8, radius = 440 }, { count = 16, radius = 860 } }

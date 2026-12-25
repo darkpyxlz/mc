@@ -10,12 +10,30 @@ local passed, failed = 0, 0
 local function check(name, ok, info)
 	if ok then passed += 1 else failed += 1 print("FAIL  " .. name, info or "") end
 end
+-- a factory with iron at x -9..-6 and copper at x 5..8, both at z -8..-5, wherever the game has them
+local function fresh(planet, land)
+	local f = Factory.new(planet, land)
+	local iron, copper
+	for key, patch in f.ore do
+		if patch.land == 1 then
+			f.ore[key] = nil
+			if patch.ore == "iron_ore" then iron = patch elseif patch.ore == "copper_ore" then copper = patch end
+		end
+	end
+	for dx = 0, 3 do
+		for z = -8, -5 do
+			f.ore[Grid.key(dx - 9, 0, z)] = iron
+			f.ore[Grid.key(dx + 5, 0, z)] = copper
+		end
+	end
+	return f
+end
 local function run(f, seconds) for _ = 1, seconds * 4 do f:step(0.25) end end
 local function near(a, b, tol) return math.abs(a - b) <= (tol or 0.1) * math.max(1, math.abs(b)) end
 
--- 1. drill -> belts -> Core. Iron patch on Verdant is x -9..-6, z -8..-5
+-- 1. drill -> belts -> Core. 
 do
-	local f = Factory.new(1, 1)
+	local f = fresh(1, 1)
 	check("drill needs ore", not f:canPlace("drill", 0, 0, 5, 0))
 	check("drill on ore", f:canPlace("drill", -7, 0, -6, 0))
 	check("core blocks", not f:canPlace("belt", 0, 0, 0, 0))
@@ -31,7 +49,7 @@ end
 
 -- 2. two drills feed two smelters through a splitter, leftovers reach the Core
 do
-	local f = Factory.new(1, 1)
+	local f = fresh(1, 1)
 	local d = f:add("drill", -7, 0, -6, 0) d.def = table.clone(d.def)
 	f:add("belt", -5, 0, -6, 0)
 	f:add("splitter", -4, 0, -6, 0)
@@ -48,7 +66,7 @@ end
 
 -- 3. recipes, power and pylons
 do
-	local f = Factory.new(1, 2)
+	local f = fresh(1, 2)
 	local p = f:add("press", 4, 0, -3, 2, 2, "iron_plate") -- Mk2, faces -X, front x=3
 	f:add("belt", 3, 0, -3, 2) f:add("belt", 2, 0, -3, 2)
 	f:add("belt", 1, 0, -3, 1) -- into the core at z=-2
@@ -66,7 +84,7 @@ end
 
 -- 4. brownout: 60 kW feeding 100 kW of assemblers runs at 60%
 do
-	local f = Factory.new(1, 5)
+	local f = fresh(1, 5)
 	local g = f:add("coal_gen", -20, 0, 0, 0) g.inp.coal = 1000
 	local list = {}
 	for i = 0, 9 do
@@ -84,7 +102,7 @@ end
 
 -- 5. touching machines share power without a pylon
 do
-	local f = Factory.new(1, 3)
+	local f = fresh(1, 3)
 	local g = f:add("coal_gen", 4, 0, 4, 0) g.inp.coal = 10
 	local p = f:add("press", 6, 0, 4, 0, 1, "gear") p.inp.iron_ingot = 100
 	f:add("press", 8, 0, 4, 0, 1, "gear")
@@ -95,7 +113,7 @@ end
 
 -- 6. sorter, crossing, lifts
 do
-	local f = Factory.new(1, 3)
+	local f = fresh(1, 3)
 	local d1 = f:add("drill", -7, 0, -6, 0) -- iron
 	f:add("belt", -5, 0, -6, 0)
 	local s = f:add("sorter", -4, 0, -6, 0, 1, nil, "copper_ore")
@@ -120,7 +138,7 @@ end
 
 -- 7. loops do not hang, and everything on a loop reaches everything
 do
-	local f = Factory.new(1, 3)
+	local f = fresh(1, 3)
 	-- ring: x 4..9, z -9..-4
 	for x = 4, 8 do f:add(if x % 2 == 0 then "splitter" else "belt", x, 0, -9, 0) end
 	for z = -9, -5 do f:add(if z % 2 == 0 then "splitter" else "belt", 9, 0, z, 1) end
@@ -136,7 +154,7 @@ end
 
 -- 8. fluids: pump -> pipes -> refinery, tank, core
 do
-	local f = Factory.new(1, 3)
+	local f = fresh(1, 3)
 	-- crude oil node on ring 3 slot 1: half 18 -> x -11, z -18, +1 = (-10,-17)
 	check("pump place", f:canPlace("pump", -10, 0, -17, 0))
 	check("pump refused elsewhere", not f:canPlace("pump", 0, 0, 5, 0))
@@ -168,7 +186,7 @@ end
 
 -- 9. unloader takes from storage, only what is wanted
 do
-	local f = Factory.new(1, 2)
+	local f = fresh(1, 2)
 	local stock = 100
 	f.takeStock = function(_, n) local g = math.min(n, stock) stock -= g return g end
 	check("unloader must touch core", not f:canPlace("unloader", 5, 0, 5, 0))
@@ -183,7 +201,7 @@ end
 
 -- 10. warps
 do
-	local f = Factory.new(1, 2)
+	local f = fresh(1, 2)
 	f:add("drill", -7, 0, -6, 0)
 	f:add("warp_in", -5, 0, -6, 0)
 	f:add("warp_out", 3, 0, 0, 2)
@@ -199,7 +217,7 @@ end
 
 -- 10b. the Core gets a fair share of what it is waiting for, even when machines want it all
 do
-	local f = Factory.new(1, 1)
+	local f = fresh(1, 1)
 	f:add("drill", 5, 0, -6, 1)
 	for x = 6, 4, -1 do f:add("belt", x, 0, -4, 2) end
 	f:add("splitter", 3, 0, -4, 0)
@@ -216,7 +234,7 @@ end
 
 -- 11. upgrades and beacons
 do
-	local f = Factory.new(1, 3)
+	local f = fresh(1, 3)
 	local s = f:add("smelter", 2, 0, -1, 2)
 	s.inp.iron_ore = 1e6
 	run(f, 60)
@@ -236,12 +254,12 @@ end
 
 -- 12. save and load give the same factory
 do
-	local f = Factory.new(1, 3)
+	local f = fresh(1, 3)
 	f:add("drill", -7, 0, -6, 0, 2) f:add("belt", -5, 0, -6, 0)
 	f:add("sorter", -4, 0, -6, 3, 1, nil, "coal") f:add("press", 4, 1, 4, 1, 1, "gear") f:add("warp_in", 7, 2, 7, 0, 1, nil, nil, 5)
 	f:add("lift_up", 9, 1, 9, 2)
 	local text = f:encode()
-	local g = Factory.new(1, 3)
+	local g = fresh(1, 3)
 	check("nothing skipped", g:load(text) == 0)
 	check("same again", g:encode() == text, g:encode() .. "\n" .. text)
 	check("fields kept", g.list[5].ch == 5 and g.list[4].recipe == "gear" and g.list[3].item == "coal" and g.list[1].mk == 2)
@@ -251,7 +269,7 @@ end
 
 -- 13. pylon links form a tree
 do
-	local f = Factory.new(1, 5)
+	local f = fresh(1, 5)
 	for i = 0, 3 do f:add("pylon", -20 + i * 10, 0, 0 + (if i == 1 then 5 else -8), 0) end
 	check("links", #f:powerLinks() == 3, #f:powerLinks())
 end

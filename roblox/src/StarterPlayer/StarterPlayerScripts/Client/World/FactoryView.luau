@@ -267,7 +267,7 @@ local function drawPipe(self: FactoryView, thing: Thing)
 	end
 	ring.Name = "Fluid"
 	model.Parent = thing.folder
-	thing.built = { model = model, parts = model:GetChildren() :: any, offsets = {}, anims = {}, emitters = {}, template = nil :: any }
+	thing.built = { model = model, parts = model:GetChildren() :: any, offsets = {}, anims = {}, emitters = {}, lights = {}, template = nil :: any }
 end
 
 -- Machines ------------------------------------------------------------------------------------
@@ -285,7 +285,7 @@ local function drawSimple(self: FactoryView, thing: Thing): Models.Built
 	if row[2] ~= 0 then
 		Parts.make(model, "Block", Vector3.new(s * 0.5, 0.6, s * 0.5), thing.cf * CFrame.new(0, h + 0.5, 0), rgb(row[2]), { material = "Neon" })
 	end
-	return { model = model, parts = model:GetChildren() :: any, offsets = {}, anims = {}, emitters = {}, template = nil :: any }
+	return { model = model, parts = model:GetChildren() :: any, offsets = {}, anims = {}, emitters = {}, lights = {}, template = nil :: any }
 end
 
 local function named(built: Models.Built, name: string): { BasePart }
@@ -567,6 +567,10 @@ end
 -- lights, colours and which machines move; four times a second
 local function refresh(self: FactoryView, eye: Vector3, now: number)
 	local active: { Thing } = {}
+	local lit: { Thing } = {}
+	local function closer(a: Thing, b: Thing): boolean
+		return (a.cf.Position - eye).Magnitude < (b.cf.Position - eye).Magnitude
+	end
 	for _, thing in self.things do
 		local built, entity = thing.built, thing.entity
 		if built and self.detail > 0 then
@@ -589,6 +593,9 @@ local function refresh(self: FactoryView, eye: Vector3, now: number)
 			local moving = state == Factory.WORKING or state == Factory.LOW_POWER or entity.def.kind == "decor" or entity.def.category == "Belts"
 			if near and moving and #built.anims > 0 then
 				table.insert(active, thing)
+			end
+			if #built.lights > 0 then
+				table.insert(lit, thing)
 			end
 			if self.mine then
 				local icon = WARNINGS[state]
@@ -617,14 +624,25 @@ local function refresh(self: FactoryView, eye: Vector3, now: number)
 		end
 	end
 	-- closest machines move first when there are too many
-	table.sort(active, function(a: Thing, b: Thing): boolean
-		return (a.cf.Position - eye).Magnitude < (b.cf.Position - eye).Magnitude
-	end)
+	table.sort(active, closer)
 	self.active = active
+	-- and only the closest ones light up the ground
+	table.sort(lit, closer)
+	local left = FactoryView.lights
+	for _, thing in lit do
+		for _, light in (thing.built :: Models.Built).lights do
+			local on = left > 0 and thing.near
+			left -= if on then 1 else 0
+			if light.Enabled ~= on then
+				light.Enabled = on
+			end
+		end
+	end
 end
 
 FactoryView.moving = 260 -- how many parts may move at once
 FactoryView.perFrame = 14 -- how many buildings are made per frame
+FactoryView.lights = 24 -- how many machines light up what is around them
 
 function FactoryView.step(self: FactoryView, _dt: number, now: number)
 	-- build what is waiting

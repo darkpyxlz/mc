@@ -456,6 +456,9 @@ end
 function Hud.setVisible(on: boolean)
 	layer.Visible = on
 end
+function Hud.visible(): boolean
+	return layer ~= nil and layer.Visible
+end
 
 function Hud.start()
 	layer = Kit.screen("Hud", 5)
