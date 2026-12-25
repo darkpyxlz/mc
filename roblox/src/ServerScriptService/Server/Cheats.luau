@@ -54,9 +54,9 @@ function Cheats.run(s: Session.Session, name: any, value: any): (boolean, any)
 	elseif name == "demo" then
 		-- a finished factory, to test how the game runs when it is busy
 		Cheats.run(s, "research")
-		profile.land = 5
+		profile.land = math.max(profile.land, Demo.land)
 		profile.layout = Demo.layout
-		s.factory:setLand(5)
+		s.factory:setLand(profile.land)
 		for _, entity in table.clone(s.factory.list) do
 			s.factory:remove(entity.id)
 		end

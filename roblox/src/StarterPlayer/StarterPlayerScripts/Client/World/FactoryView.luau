@@ -148,12 +148,11 @@ local function buildRun(self: FactoryView, x: number, y: number, z: number, r: n
 		-- light running along the belt
 		local beam = Instance.new("Beam")
 		local from, to = Parts.attachment(body, Vector3.new(-long / 2, 0.36, 0)), Parts.attachment(body, Vector3.new(long / 2, 0.36, 0))
-		from.Orientation = Vector3.new(0, 0, 90)
-		to.Orientation = Vector3.new(0, 0, 90)
 		beam.Attachment0, beam.Attachment1 = from, to
-		beam.FaceCamera = false
+		beam.FaceCamera = true
+		beam.ZOffset = 0.7 -- a little closer to the camera, so it is never inside the belt
 		beam.Segments = 1
-		beam.Width0, beam.Width1 = 2.6, 2.6
+		beam.Width0, beam.Width1 = 1.8, 1.8
 		beam.Texture = Particles.DOT
 		beam.TextureMode = Enum.TextureMode.Static
 		beam.TextureLength = 12

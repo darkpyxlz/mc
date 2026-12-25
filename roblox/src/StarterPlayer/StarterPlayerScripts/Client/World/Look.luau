@@ -95,7 +95,7 @@ local function buildSpace(index: number)
 			beam.Segments = 24
 			beam.Width0 = 150
 			beam.Width1 = 190
-			beam.FaceCamera = false
+			beam.FaceCamera = true
 			beam.LightEmission = 1
 			beam.LightInfluence = 0
 			beam.Color = Particles.colors(rgb(look.accent), rgb(look.accent2), rgb(look.accent))

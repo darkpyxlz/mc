@@ -1,0 +1,178 @@
+--!nocheck
+-- Plays the game in the stand-in engine and writes what the player sees to files that
+-- tests/preview/shoot.mjs turns into pictures.
+-- lune run tests/preview.luau <folder> <scene,scene,...> [planet] [touch]
+local Engine = require("./engine/engine")
+local Dump = require("./engine/dump")
+local process = require("@lune/process")
+Engine.quiet = true
+
+local folder, wanted = process.args[1], string.split(process.args[2] or "start", ",")
+local planet = tonumber(process.args[3] or "1")
+local touch = process.args[4] == "touch"
+local CLIENT = "src/StarterPlayer/StarterPlayerScripts/Client/"
+local CF, V3 = Engine.CFrame, Engine.Vector3
+
+local cloud = Engine.cloud()
+local server = Engine.server(cloud, { studio = true })
+server:start("src/ServerScriptService/Server/Main.server.luau")
+local client = server:join({ id = 1, name = "Ada", width = if touch then 844 else 1280, height = if touch then 390 else 720, touch = touch })
+Engine.run(4, 1 / 30)
+local Places = client.require("src/ReplicatedStorage/Shared/Places.luau")
+local Net = client.require(CLIENT .. "Net.luau")
+local Windows = client.require(CLIENT .. "UI/Windows.luau")
+local Build = client.require(CLIENT .. "Build.luau")
+local base = Places.plot(1)
+
+local function ask(...)
+	local args, out = table.pack(...), nil
+	Engine.task.spawn(function()
+		out = table.pack(Net.ask(table.unpack(args, 1, args.n)))
+	end)
+	for _ = 1, 200 do
+		if out then
+			break
+		end
+		Engine.step(1 / 30)
+	end
+	return out[1], out[2]
+end
+if planet > 1 then
+	ask("cheat", "planet", planet)
+	Engine.run(6, 1 / 30)
+end
+
+-- other planets need another factory: tools/demo.luau writes them to files
+if process.args[5] then
+	local text = require("@lune/fs").readFile(process.args[5])
+	local Demo = server.require("src/ReplicatedStorage/Shared/Demo.luau")
+	Demo.layout = string.match(text, 'layout = "(.-)"')
+	Demo.land = tonumber(string.match(text, "land = (%d+)"))
+end
+
+-- looks from one place on the island to another
+local function view(fx, fy, fz, tx, ty, tz, fov)
+	return { CF.lookAt((base * CF.new(fx, fy, fz)).Position, (base * CF.new(tx, ty, tz)).Position), fov or 70 }
+end
+-- behind the character, like Roblox's own camera
+local function follow(back, up)
+	local spot = client.localPlayer.Character:GetPivot().Position
+	return { CF.lookAt(spot + base:VectorToWorldSpace(V3.new(0, up, back)), spot + base:VectorToWorldSpace(V3.new(0, 2, -12))), 70 }
+end
+local function shoot(name, camera, options)
+	options = options or {}
+	if camera then
+		client.camera.CFrame, client.camera.FieldOfView = camera[1], camera[2]
+		Engine.run(0.3, 1 / 30)
+	end
+	Dump.write(client, `{folder}/{name}.json`, options)
+end
+
+local suffix = if planet > 1 then tostring(planet) else ""
+local scenes = {}
+function scenes.start()
+	shoot("start" .. suffix, follow(22, 9))
+end
+function scenes.island()
+	shoot("island" .. suffix, view(-120, 95, 150, 0, 10, -30), { gui = false })
+end
+function scenes.back()
+	shoot("back" .. suffix, view(95, 40, -90, 0, 24, -186), { gui = false })
+end
+function scenes.plaza()
+	shoot("plaza" .. suffix, view(60, 60, 420, 0, 10, 520), { gui = false })
+end
+function scenes.space()
+	shoot("space" .. suffix, view(0, 12, -100, 0, 60, -400), { gui = false })
+end
+function scenes.factory()
+	ask("cheat", "demo")
+	Engine.run(25, 1 / 30)
+	shoot("factory" .. suffix, view(-66, 52, 76, -2, 4, -6), { gui = false })
+	shoot("factory_ui" .. suffix, view(40, 30, 58, -4, 6, -2))
+end
+function scenes.windows()
+	for _, name in { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "stats", "codex", "blueprints", "players", "settings", "help", "more" } do
+		Windows.open(name)
+		Engine.run(0.8, 1 / 30)
+		shoot("w_" .. name .. suffix, nil, { seconds = 0.1 })
+	end
+	Windows.close()
+end
+function scenes.build()
+	ask("cheat", "research")
+	Build.start()
+	Engine.run(1.5, 1 / 30)
+	shoot("build" .. suffix)
+	-- placing a machine: the pointer is over the ground
+	Build.choose("smelter")
+	client.mouse = if touch then Engine.Vector2.new(560, 150) else Engine.Vector2.new(780, 430)
+	Engine.run(0.6, 1 / 30)
+	shoot("build_place" .. suffix)
+	Build.setTool("pick")
+	Build.toggleView()
+	Engine.run(1.5, 1 / 30)
+	shoot("build_top" .. suffix)
+end
+function scenes.phone()
+	shoot("p_hud", follow(18, 8))
+	for _, name in { "shop", "research", "rocket", "galaxy", "codex", "rewards" } do
+		Windows.open(name)
+		Engine.run(0.8, 1 / 30)
+		shoot("p_" .. name, nil, { seconds = 0.1 })
+	end
+	Windows.close()
+end
+-- every building next to each other, with its name
+function scenes.models()
+	local Models = client.require(CLIENT .. "World/Models.luau")
+	local Buildings = client.require("src/ReplicatedStorage/Shared/Buildings.luau")
+	local Parts = client.require(CLIENT .. "World/Parts.luau")
+	local world = client.service("Workspace")
+	for _, child in world:GetChildren() do
+		if child.ClassName == "Folder" or child.ClassName == "Model" then
+			child:Destroy()
+		end
+	end
+	client.gui = client.localPlayer:FindFirstChild("PlayerGui")
+	local columns, row, at = 9, 0, 0
+	local floor = Parts.make(world, "Block", V3.new(400, 1, 300), CF.new(0, 599.5, 0), Parts.rgb(0x46557A), {})
+	floor.Name = "Floor"
+	local list = {}
+	for _, def in Buildings.list do
+		table.insert(list, def)
+	end
+	for i, def in list do
+		local c, r = (i - 1) % columns, (i - 1) // columns
+		local built = Models.build(def.id, math.min(def.maxMk or 1, tonumber(process.args[6] or "1")), 0x39C6FF, false, CF.new((c - (columns - 1) / 2) * 20, 600, (r - 1.5) * 24), true)
+		for _, emitter in built.emitters do
+			emitter.Enabled = true
+		end
+		built.model.Parent = world
+		local sign = Parts.make(world, "Block", V3.new(0.1, 0.1, 0.1), CF.new((c - (columns - 1) / 2) * 20, 600.5, (r - 1.5) * 24 + 10), Parts.rgb(0), { transparency = 1 })
+		local gui = Engine.make("BillboardGui", client)
+		gui.Size = Engine.UDim2.fromOffset(150, 20)
+		gui.AlwaysOnTop = true
+		gui.MaxDistance = 1000
+		local text = Engine.make("TextLabel", client)
+		text.Size = Engine.UDim2.fromScale(1, 1)
+		text.Text = def.id
+		text.TextSize = 15
+		text.BackgroundTransparency = 1
+		text.TextColor3 = Parts.rgb(0xFFFFFF)
+		text.Font = Engine.Enum.Font.GothamBold
+		text.Parent = gui
+		gui.Parent = sign
+	end
+	for i, z in { -36, -12, 12, 36 } do
+		for j, x in { -40, 40 } do
+			shoot(`models_{i}{j}`, { CF.lookAt(V3.new(x, 632, z + 48), V3.new(x, 604, z)), 58 }, { gui = false, seconds = 1.2 })
+		end
+	end
+end
+for _, name in wanted do
+	scenes[name]()
+end
+for _, text in Engine.errors do
+	print("ERROR", string.sub(tostring(text), 1, 700))
+end

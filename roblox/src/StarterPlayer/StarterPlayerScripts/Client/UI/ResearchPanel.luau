@@ -108,20 +108,20 @@ local function build(body: any): (any?) -> ()
 			opens:ClearAllChildren()
 			costs:ClearAllChildren()
 			costLabels = {}
-			new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = opens })
-			new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = costs })
+			new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 6), HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = opens })
+			new("UIListLayout", { FillDirection = Enum.FillDirection.Horizontal, SortOrder = Enum.SortOrder.LayoutOrder, Padding = UDim.new(0, 8), HorizontalAlignment = Enum.HorizontalAlignment.Center, Parent = costs })
 			local buildings, recipes = unlocks(node)
 			local boxes = 0
 			for _, t in buildings do
 				boxes += 1
-				new("Frame", { Size = UDim2.fromOffset(58, 58), BackgroundColor3 = C.dark, BackgroundTransparency = 0.45, _corner = 10, _stroke = { C.cyan, 1.5, 0.3 }, Parent = opens }, {
+				new("Frame", { Size = UDim2.fromOffset(56, 56), BackgroundColor3 = 0xFFFFFF, _gradient = Kit.SLOT, _corner = 10, _stroke = { C.cyan, 1.5, 0.3 }, Parent = opens }, {
 					Kit.building(t, 1, { Size = UDim2.new(1, -4, 1, -4), Position = UDim2.fromOffset(2, 2) }),
 				})
 			end
 			for _, recipe in recipes do
 				boxes += 1
 				local main = Recipes.byId[recipe].main
-				new("Frame", { Size = UDim2.fromOffset(58, 58), BackgroundColor3 = C.dark, BackgroundTransparency = 0.45, _corner = 10, _stroke = { C.green, 1.5, 0.3 }, Parent = opens }, {
+				new("Frame", { Size = UDim2.fromOffset(56, 56), BackgroundColor3 = 0xFFFFFF, _gradient = Kit.SLOT, _corner = 10, _stroke = { C.green, 1.5, 0.3 }, Parent = opens }, {
 					Kit.item(main, { Size = UDim2.new(1, -4, 1, -4), Position = UDim2.fromOffset(2, 2) }),
 				})
 			end

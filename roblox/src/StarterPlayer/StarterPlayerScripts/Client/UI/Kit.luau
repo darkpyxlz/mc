@@ -38,7 +38,7 @@ Kit.color = toColor
 
 function Kit.gradient(colors: { any }, rotation: number?): UIGradient
 	local keys = {}
-	for i, color in colors do
+	for i, color in ipairs(colors) do -- the list may also hold "rotation"
 		table.insert(keys, ColorSequenceKeypoint.new((i - 1) / math.max(1, #colors - 1), toColor(color)))
 	end
 	local gradient = Instance.new("UIGradient")
@@ -177,7 +177,7 @@ local function resize()
 		return
 	end
 	local size = camera.ViewportSize
-	local scale = math.clamp(math.min(size.Y / 720, size.X / 1080), 0.66, 1.7)
+	local scale = math.clamp(math.min(size.Y / 720, size.X / 1080), 0.7, 1.7)
 	Kit.scale = scale
 	Kit.width, Kit.height = size.X / scale, size.Y / scale
 	for _, root in roots do
@@ -559,7 +559,7 @@ end
 
 local function viewport(props: { [string]: any }): any
 	local p: { [string]: any } = {
-		Name = "Icon3D", BackgroundTransparency = 1, Ambient = Color3.fromRGB(170, 175, 200), LightColor = Color3.fromRGB(255, 250, 240),
+		Name = "Icon3D", BackgroundTransparency = 1, Ambient = Color3.fromRGB(196, 200, 220), LightColor = Color3.fromRGB(255, 250, 240),
 		LightDirection = Vector3.new(-1, -1.6, -1.2),
 	}
 	for key, value in props do
@@ -606,14 +606,17 @@ function Kit.building(t: string, mk: number, props: { [string]: any }): any
 	return frame
 end
 
+-- the background of small 3D pictures: light enough for dark items
+Kit.SLOT = { 0x4A5CB4, 0x232E6B, rotation = 90 }
+
 -- an item with its count underneath, for costs and recipes
 function Kit.amount(id: string, text: string, width: number, color: number?): (any, any)
 	local label = Kit.title(text, width * 0.27, {
 		Name = "Count", Size = UDim2.new(1, 0, 0, width * 0.32), AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), TextColor3 = color or C.text, ZIndex = 2,
 	})
 	local box = new("Frame", {
-		Name = id, Size = UDim2.fromOffset(width, width), BackgroundColor3 = C.dark, BackgroundTransparency = 0.45, _corner = 10,
-		_stroke = { C.line, 1, 0.5 },
+		Name = id, Size = UDim2.fromOffset(width, width), BackgroundColor3 = 0xFFFFFF, _gradient = Kit.SLOT, _corner = 10,
+		_stroke = { 0x5A6CC4, 1, 0.3 },
 	}, {
 		Kit.item(id, { Size = UDim2.new(1, -4, 1, -width * 0.2), Position = UDim2.fromOffset(2, 0) }),
 		label,

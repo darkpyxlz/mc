@@ -60,6 +60,7 @@ local Enum = setmetatable({}, {
 	end,
 })
 Engine.Enum = Enum
+Engine.CFrame, Engine.Vector3, Engine.Vector2, Engine.UDim2 = CF, V3, V2, UDim2
 
 -- Small datatypes Lune does not have ------------------------------------------------------
 
@@ -350,6 +351,32 @@ local function parseDefault(kind, category, text)
 	return nil
 end
 
+-- Roblox's API file has no defaults for classes that cannot be created, so here they are.
+local GREY = C3.fromRGB(163, 162, 165)
+local DEFAULTS = {
+	GuiObject = {
+		Active = false, AnchorPoint = V2.new(0, 0), AutomaticSize = Enum.AutomaticSize.None, BackgroundColor3 = GREY, BackgroundTransparency = 0,
+		BorderSizePixel = 1, ClipsDescendants = false, Interactable = true, LayoutOrder = 0, Position = UDim2.new(0, 0, 0, 0), Rotation = 0,
+		Size = UDim2.new(0, 0, 0, 0), Visible = true, ZIndex = 1,
+	},
+	GuiButton = { Active = true, AutoButtonColor = true, Modal = false },
+	TextBox = { Active = true },
+	ScrollingFrame = { Active = true, ClipsDescendants = true },
+	CanvasGroup = { ClipsDescendants = true },
+	LayerCollector = { Enabled = true, ResetOnSpawn = true, ZIndexBehavior = Enum.ZIndexBehavior.Global },
+	UIGridStyleLayout = {
+		FillDirection = Enum.FillDirection.Horizontal, HorizontalAlignment = Enum.HorizontalAlignment.Left,
+		VerticalAlignment = Enum.VerticalAlignment.Top, SortOrder = Enum.SortOrder.Name,
+	},
+	UIListLayout = { FillDirection = Enum.FillDirection.Vertical },
+	BasePart = {
+		Anchored = false, CanCollide = true, CanQuery = true, CanTouch = true, CastShadow = true, Color = GREY, Material = Enum.Material.Plastic,
+		Reflectance = 0, Size = V3.new(4, 1.2, 2), Transparency = 0, LocalTransparencyModifier = 0, Massless = false,
+	},
+	Light = { Brightness = 1, Color = C3.new(1, 1, 1), Enabled = true, Shadows = false },
+	PostEffect = { Enabled = true },
+}
+
 local classes = {}
 local function classOf(name)
 	local class = classes[name]
@@ -379,6 +406,11 @@ local function classOf(name)
 			readOnly = string.find(info[3], "r") ~= nil, old = string.find(info[3], "d") ~= nil,
 			default = if info[4] then parseDefault(info[1], info[2], info[4]) else nil,
 		}
+	end
+	for key, value in DEFAULTS[name] or {} do
+		local info = table.clone(class.props[key])
+		info.default = value
+		class.props[key] = info
 	end
 	for key, flags in raw.m do
 		class.methods[key] = flags
@@ -563,7 +595,9 @@ fireChanged = function(inst, key)
 	end
 end
 
+Engine.sets = 0
 local function setProperty(inst, key, value, force)
+	Engine.sets += 1
 	local d = data(inst)
 	local class = d.class
 	local info = class.props[key]
@@ -787,6 +821,7 @@ function I:Clone()
 		n.props = table.clone(d.props)
 		n.attributes = table.clone(d.attributes)
 		n.tags = table.clone(d.tags)
+		n.cf, n.pivot = d.cf, d.pivot
 		map[inst] = new
 		for _, child in d.children do
 			local c = copy(child)
@@ -908,9 +943,30 @@ function METHODS.PVInstance:GetPivot()
 	if primary then
 		return data(primary).cf or IDENTITY
 	end
-	local first = I.FindFirstChildWhichIsA(self, "BasePart", true)
-	return if first then data(first).cf or IDENTITY else d.pivot or IDENTITY
+	if d.pivot then
+		return d.pivot
+	end
+	-- the middle of all parts
+	local low, high
+	for _, inst in I.GetDescendants(self) do
+		if data(inst).class.isA.BasePart then
+			local at = (data(inst).cf or IDENTITY).Position
+			low, high = if low then low:Min(at) else at, if high then high:Max(at) else at
+		end
+	end
+	return if low then CF.new((low + high) / 2) else IDENTITY
 end
+SETTERS.Model = {
+	WorldPivot = function(_, d, value)
+		d.pivot = value
+		return true
+	end,
+}
+GETTERS.Model = {
+	WorldPivot = function(self)
+		return METHODS.PVInstance.GetPivot(self)
+	end,
+}
 function METHODS.PVInstance:PivotTo(cf)
 	assert(typeofValue(cf) == "CFrame", "PivotTo needs a CFrame")
 	local d = data(self)
@@ -977,8 +1033,17 @@ SETTERS.Attachment = {
 	end,
 }
 METHODS.ParticleEmitter = {
-	Emit = function(_, n)
+	Emit = function(self, n)
 		assert(n == nil or type(n) == "number", "Emit needs a number")
+		-- remembered for pictures
+		local d = data(self)
+		d.bursts = d.bursts or {}
+		local parent = d.parent
+		local base = if not parent then IDENTITY elseif data(parent).class.isA.Attachment then worldOf(parent) else data(parent).cf or IDENTITY
+		table.insert(d.bursts, { Engine.now, n or 16, base })
+		if #d.bursts > 20 then
+			table.remove(d.bursts, 1)
+		end
 	end,
 	Clear = function() end,
 }
@@ -1017,46 +1082,141 @@ METHODS.Camera.WorldToScreenPoint = function(self, point)
 	return V3.new(v.X, v.Y - 58, v.Z), on
 end
 
--- Gui: good enough sizes for code that asks. Layouts are only worked out by the preview tool.
+-- Gui: real sizes and positions, worked out when somebody asks for them (at most once a frame).
 
-local function absoluteSize(inst)
-	local d = data(inst)
-	if not d.class.isA.GuiObject then
-		if d.class.isA.BillboardGui or d.class.isA.SurfaceGui then
-			return V2.new(200, 100)
-		end
-		local camera = d.realm and d.realm.camera
-		return if camera then camera.ViewportSize else V2.new(1280, 720)
+local solver = require("./layout").make(data)
+Engine.solver = solver
+
+local function screenOf(inst)
+	local up = inst
+	while up and not data(up).class.isA.LayerCollector do
+		up = data(up).parent
 	end
-	local up = if d.parent then absoluteSize(d.parent) else V2.new(0, 0)
-	local size = inst.Size
-	return V2.new(size.X.Scale * up.X + size.X.Offset, size.Y.Scale * up.Y + size.Y.Offset)
+	return up
 end
+
+-- Lays out the screen an object is in. Returns the object's rectangle in pixels, or nil.
+local function rectOf(inst, fresh)
+	local gui = screenOf(inst)
+	if not gui then
+		return nil
+	end
+	local g = data(gui)
+	if fresh or g.solvedAt ~= Engine.now then
+		g.solvedAt = Engine.now
+		local camera = g.realm and g.realm.camera
+		local view = if camera then camera.ViewportSize else V2.new(1280, 720)
+		if g.class.name == "ScreenGui" then
+			local insets = (g.props.ScreenInsets or Enum.ScreenInsets.CoreUISafeInsets).Name
+			local notch = if insets == "None" then 0 else (g.realm and g.realm.notch or 0)
+			local top = if insets == "CoreUISafeInsets" and not g.props.IgnoreGuiInset then 58 else 0
+			solver.run(gui, notch, top, view.X - notch * 2, view.Y - top)
+		else
+			local size = g.props.Size
+			solver.run(gui, 0, 0, if size and typeofValue(size) == "UDim2" then size.X.Offset + size.X.Scale * 20 else 200, if size and typeofValue(size) == "UDim2" then size.Y.Offset + size.Y.Scale * 20 else 100)
+		end
+	end
+	local d = data(inst)
+	-- objects that are not shown keep no place
+	local up = inst
+	while up and up ~= gui do
+		if data(up).props.Visible == false then
+			return nil
+		end
+		up = data(up).parent
+	end
+	return d.rect
+end
+Engine.rect = function(inst)
+	return rectOf(inst, true)
+end
+
 GETTERS.GuiBase2d = {
-	AbsoluteSize = absoluteSize,
-	AbsolutePosition = function()
-		return V2.new(0, 0)
+	AbsoluteSize = function(inst)
+		local rect = rectOf(inst)
+		return if rect then V2.new(rect.w, rect.h) else V2.new(0, 0)
+	end,
+	-- counted from below Roblox's top bar
+	AbsolutePosition = function(inst)
+		local rect = rectOf(inst)
+		return if rect then V2.new(rect.x, rect.y - 58) else V2.new(0, 0)
 	end,
 }
 GETTERS.ScrollingFrame = {
-	AbsoluteCanvasSize = absoluteSize,
-	AbsoluteWindowSize = absoluteSize,
-}
-GETTERS.UIListLayout = {
-	AbsoluteContentSize = function()
-		return V2.new(200, 200)
+	AbsoluteCanvasSize = function(inst)
+		local rect = rectOf(inst)
+		return if rect then V2.new(rect.canvasW, rect.canvasH) else V2.new(0, 0)
+	end,
+	AbsoluteWindowSize = function(inst)
+		local rect = rectOf(inst)
+		return if rect then V2.new(rect.windowW, rect.h) else V2.new(0, 0)
 	end,
 }
-GETTERS.UIGridLayout = GETTERS.UIListLayout
 GETTERS.TextLabel = {
-	TextBounds = function(_, d)
-		return V2.new(#(tostring(d.props.Text or "")) * 8, 16)
+	TextBounds = function(inst)
+		local rect = rectOf(inst)
+		return if rect and rect.text then V2.new(rect.text.w, rect.text.h) else V2.new(0, 0)
 	end,
-	TextFits = function()
-		return true
+	TextFits = function(inst)
+		local rect = rectOf(inst)
+		return not rect or not rect.text or (rect.text.w <= rect.text.rw + 1 and rect.text.h <= rect.text.rh + 1)
 	end,
 }
 GETTERS.TextButton = GETTERS.TextLabel
+GETTERS.TextBox = GETTERS.TextLabel
+
+-- The object a click at this place on the screen reaches: the one on top that takes input.
+function Engine.guiAt(client, x, y)
+	local screens = {}
+	for i, gui in client.localPlayer:FindFirstChild("PlayerGui"):GetChildren() do
+		if data(gui).class.name == "ScreenGui" and gui.Enabled then
+			rectOf(gui, true)
+			table.insert(screens, { gui, gui.DisplayOrder, i })
+		end
+	end
+	table.sort(screens, function(a, b)
+		return if a[2] == b[2] then a[3] > b[3] else a[2] > b[2]
+	end)
+	local function search(inst, clip)
+		local d = data(inst)
+		local rows = {}
+		for i, child in d.children do
+			local c = data(child)
+			if c.class.isA.GuiObject and child.Visible and child.Interactable ~= false then
+				table.insert(rows, { child, child.ZIndex, i })
+			end
+		end
+		table.sort(rows, function(a, b)
+			return if a[2] == b[2] then a[3] > b[3] else a[2] > b[2]
+		end)
+		for _, row in rows do
+			local child = row[1]
+			local r = data(child).rect
+			local inner = clip
+			if child.ClipsDescendants then
+				inner = { math.max(clip[1], r.x), math.max(clip[2], r.y), math.min(clip[3], r.x + r.w), math.min(clip[4], r.y + r.h) }
+			end
+			local hit = search(child, inner)
+			if hit then
+				return hit
+			end
+			local inside = x >= math.max(clip[1], r.x) and x <= math.min(clip[3], r.x + r.w) and y >= math.max(clip[2], r.y) and y <= math.min(clip[4], r.y + r.h)
+			if inside and (data(child).class.isA.GuiButton or child.Active or data(child).class.isA.TextBox) then
+				return child
+			end
+		end
+		return nil
+	end
+	for _, row in screens do
+		local gui = row[1]
+		local hit = search(gui, { 0, 0, 99999, 99999 })
+		if hit then
+			return hit
+		end
+	end
+	return nil
+end
+
 METHODS.GuiObject = {
 	TweenPosition = function()
 		error("use TweenService")
@@ -1939,6 +2099,15 @@ METHODS.UserInputService = {
 	IsGamepadButtonDown = function()
 		return false
 	end,
+	GetMouseDelta = function()
+		return V2.new(0, 0)
+	end,
+	GetFocusedTextBox = function()
+		return nil
+	end,
+	GetGamepadState = function()
+		return {}
+	end,
 }
 METHODS.ContextActionService = {
 	BindAction = function() end,
@@ -2084,6 +2253,9 @@ function Engine.server(cloud, options)
 		input.MouseEnabled = not o.touch
 		input.KeyboardEnabled = not o.touch
 		input.GamepadEnabled = false
+		input.PreferredInput = if o.touch then Enum.PreferredInput.Touch else Enum.PreferredInput.KeyboardAndMouse
+		-- Roblox's own buttons at the top of the screen
+		data(client.service("GuiService")).props.TopbarInset = roblox.Rect.new(V2.new(if o.touch then 212 else 164, 0), V2.new(o.width or 1280, 58))
 		for name in SHARED do
 			client.map[realm.service(name)] = client.service(name)
 			client.back[client.service(name)] = realm.service(name)

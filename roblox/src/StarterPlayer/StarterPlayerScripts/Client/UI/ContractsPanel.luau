@@ -106,7 +106,7 @@ end
 
 function ContractsPanel.start()
 	Windows.register({
-		name = "contracts", title = "Contracts", icon = "📜", color = C.orange, width = 940, height = 630,
+		name = "contracts", title = "Contracts", icon = "📜", color = C.orange, width = 940, height = 596,
 		keys = { "contracts", "offers", "contractsOpen", "contractSlots" }, build = build,
 	})
 end
