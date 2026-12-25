@@ -1,0 +1,216 @@
+--!strict
+-- Messages: small ones that stack, big ones for special moments, and reward chips.
+
+local GuiService = game:GetService("GuiService")
+
+local Cosmetics = require("@game/ReplicatedStorage/Shared/Cosmetics")
+local Format = require("@game/ReplicatedStorage/Shared/Format")
+local Audio = require("../Audio")
+local State = require("../State")
+local Kit = require("./Kit")
+
+local C = Kit.colors
+local new = Kit.new
+
+local Toasts = {}
+
+local layer: any = nil
+local stack: any = nil
+local showing: { { root: any, text: string, at: number } } = {}
+local order = 0
+
+function Toasts.calm(): boolean
+	return not State.setting("flash", true) or GuiService.ReducedMotionEnabled
+end
+
+-- A line of text that goes away by itself.
+function Toasts.show(text: string, color: number?, icon: string?)
+	-- the same message twice only makes the first one stay longer
+	for _, toast in showing do
+		if toast.text == text then
+			toast.at = os.clock()
+			local scale = toast.root:FindFirstChildOfClass("UIScale")
+			scale.Scale = 1.12
+			Kit.tween(scale, 0.2, { Scale = 1 }, Enum.EasingStyle.Back)
+			return
+		end
+	end
+	order += 1
+	local tint = color or C.blue
+	local root = new("Frame", {
+		Name = "Toast", AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 40), BackgroundColor3 = C.panel, BackgroundTransparency = 0.08,
+		_corner = 20, _stroke = { tint, 2.5, 0 }, _pad = { 16, 0 }, _list = { "x", 8, "center", "center" }, LayoutOrder = order,
+	}, {
+		if icon then new("TextLabel", { Text = icon, TextSize = 21, Size = UDim2.fromOffset(26, 26), LayoutOrder = 1 }) else nil,
+		Kit.title(text, 18, { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, 40), LayoutOrder = 2 }),
+	})
+	local scale = new("UIScale", { Scale = 0.6, Parent = root })
+	root.Parent = stack
+	Kit.tween(scale, 0.22, { Scale = 1 }, Enum.EasingStyle.Back)
+	local toast = { root = root, text = text, at = os.clock() }
+	table.insert(showing, toast)
+	while #showing > 4 do
+		showing[1].root:Destroy()
+		table.remove(showing, 1)
+	end
+	task.spawn(function()
+		while os.clock() - toast.at < 2.6 do
+			task.wait(0.2)
+		end
+		Kit.tween(scale, 0.15, { Scale = 0.5 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+		task.wait(0.15)
+		local i = table.find(showing, toast)
+		if i then
+			table.remove(showing, i)
+		end
+		root:Destroy()
+	end)
+end
+
+function Toasts.error(text: string)
+	Audio.play("error")
+	Toasts.show(text, C.red, "⚠️")
+end
+
+-- { credits, flux, boost, cosmetic, cores } as a list of short texts with a colour
+function Toasts.rewardChips(reward: any): { { any } }
+	local out = {}
+	if reward.cores then
+		table.insert(out, { `⭐ {Format.short(reward.cores)}`, C.violet })
+	end
+	if reward.credits and reward.credits > 0 then
+		table.insert(out, { `💵 {Format.credits(reward.credits)}`, C.green })
+	end
+	if reward.flux and reward.flux > 0 then
+		table.insert(out, { `💎 {Format.short(reward.flux)}`, C.cyan })
+	end
+	if reward.boost then
+		table.insert(out, { `⚡ 2x for {reward.boost} min`, C.yellow })
+	end
+	if reward.cosmetic then
+		local item = Cosmetics.byId[reward.cosmetic]
+		if item then
+			table.insert(out, { `🎨 {item.name} {(Cosmetics.kindNames :: any)[item.kind]}`, C.pink })
+		end
+	end
+	return out
+end
+
+function Toasts.chips(parent: any, reward: any, size: number?): any
+	local s = size or 18
+	local row = new("Frame", {
+		Name = "Chips", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, s * 1.8), _list = { "x", 8, "center", "center" }, Parent = parent,
+	})
+	for i, chip in Toasts.rewardChips(reward) do
+		new("Frame", {
+			AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromOffset(0, s * 1.75), BackgroundColor3 = chip[2], BackgroundTransparency = 0.72,
+			_corner = UDim.new(0.5, 0), _stroke = { chip[2], 1.5, 0.1 }, _pad = { s * 0.7, 0 }, LayoutOrder = i, Parent = row,
+		}, {
+			Kit.title(chip[1], s, { AutomaticSize = Enum.AutomaticSize.X, Size = UDim2.fromScale(0, 1) }),
+		})
+	end
+	return row
+end
+
+-- Big moments, one after the other -------------------------------------------------------------
+
+type Big = { title: string, text: string, icon: string, color: number, reward: any?, sound: string?, seconds: number? }
+local queue: { Big } = {}
+local busy = false
+
+local function play(big: Big)
+	local tint = big.color
+	local root = new("Frame", {
+		Name = "Big", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.3), Size = UDim2.fromOffset(620, 190), BackgroundTransparency = 1, Parent = layer,
+	})
+	-- a band of colour behind the words
+	new("Frame", {
+		Name = "Band", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.52), Size = UDim2.new(1, 260, 0, 118), BackgroundColor3 = 0xFFFFFF, Parent = root,
+	}, {
+		(function()
+			local gradient = Kit.gradient({ C.panel, tint, C.panel }, 0)
+			gradient.Transparency = NumberSequence.new({
+				NumberSequenceKeypoint.new(0, 1), NumberSequenceKeypoint.new(0.22, 0.25), NumberSequenceKeypoint.new(0.78, 0.25), NumberSequenceKeypoint.new(1, 1),
+			})
+			return gradient
+		end)(),
+	})
+	local icon = Kit.title(big.icon, 64, { Size = UDim2.fromOffset(90, 80), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(0.5, 0, 0, 22), Parent = root, ZIndex = 3 })
+	Kit.title(big.title, 44, { Size = UDim2.new(1, 0, 0, 50), Position = UDim2.fromOffset(0, 58), Parent = root, ZIndex = 3 })
+	new("TextLabel", {
+		Text = big.text, TextSize = 19, Font = Kit.BOLD, Size = UDim2.new(1, 0, 0, 24), Position = UDim2.fromOffset(0, 106), Parent = root, ZIndex = 3, TextWrapped = true,
+	})
+	if big.reward then
+		local chips = Toasts.chips(root, big.reward, 18)
+		chips.Position = UDim2.fromOffset(0, 142)
+		chips.ZIndex = 3
+	end
+	local scale = new("UIScale", { Scale = 0.3, Parent = root })
+	Kit.tween(scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
+	if not Toasts.calm() then
+		Kit.confetti(layer, Kit.width / 2, Kit.height * 0.3, 60)
+		icon.Rotation = -14
+		Kit.tween(icon, 0.8, { Rotation = 0 }, Enum.EasingStyle.Elastic)
+	end
+	Audio.play(big.sound or "unlock")
+	task.wait(big.seconds or 2.3)
+	Kit.tween(scale, 0.18, { Scale = 0.4 }, Enum.EasingStyle.Quad, Enum.EasingDirection.In)
+	task.wait(0.18)
+	root:Destroy()
+end
+
+function Toasts.big(big: Big)
+	if #queue > 5 then
+		return
+	end
+	table.insert(queue, big)
+	if busy then
+		return
+	end
+	busy = true
+	task.spawn(function()
+		while #queue > 0 do
+			play(table.remove(queue, 1) :: Big)
+			task.wait(0.1)
+		end
+		busy = false
+	end)
+end
+
+-- One huge word in the middle of the screen, for countdowns.
+function Toasts.huge(text: string, color: number, seconds: number)
+	local label = Kit.title(text, 150, {
+		AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.42), Size = UDim2.fromOffset(700, 190), TextColor3 = color, Parent = layer, ZIndex = 9,
+	})
+	local scale = new("UIScale", { Scale = 1.9, Parent = label })
+	Kit.tween(scale, 0.25, { Scale = 1 }, Enum.EasingStyle.Back)
+	task.delay(seconds * 0.7, function()
+		Kit.tween(label, seconds * 0.3, { TextTransparency = 1 })
+		Kit.tween(label:FindFirstChildOfClass("UIStroke"), seconds * 0.3, { Transparency = 1 })
+	end)
+	task.delay(seconds, function()
+		label:Destroy()
+	end)
+end
+
+-- Flying coins or crystals from one place on the screen to another.
+function Toasts.burst(x: number, y: number)
+	if not Toasts.calm() then
+		Kit.confetti(layer, x, y, 40)
+	end
+end
+
+function Toasts.layer(): any
+	return layer
+end
+
+function Toasts.start()
+	layer = Kit.screen("Toasts", 40)
+	layer.Interactable = false
+	stack = new("Frame", {
+		Name = "Stack", BackgroundTransparency = 1, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -168), Size = UDim2.fromOffset(500, 200),
+		_list = { "y", 6, "center", "bottom" }, Parent = layer,
+	})
+end
+
+return Toasts

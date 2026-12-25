@@ -82,6 +82,7 @@ function FactoryView.new(parent: Instance, cf: CFrame, factory: Factory.Factory,
 		accent = accent,
 		detail = detail,
 		mine = mine,
+		rainbow = false, -- every belt has its own colour
 		things = {} :: { [number]: Thing },
 		runs = {} :: { [string]: Run },
 		queue = {} :: { number },
@@ -123,6 +124,10 @@ local function buildRun(self: FactoryView, x: number, y: number, z: number, r: n
 	local px, py, pz = Grid.cellCenter(x + DX[r] * (n - 1) / 2, y, z + DZ[r] * (n - 1) / 2)
 	local cf = self.cf * CFrame.new(px, py, pz) * CFrame.Angles(0, -r * math.pi / 2, 0)
 	local glow, soft = rgb(self.belt), rgb(self.belt2)
+	if self.rainbow then
+		local hue = (x + z * 1.7 + r * 5) / 26 % 1
+		glow, soft = Color3.fromHSV(hue, 0.7, 1), Color3.fromHSV(hue, 0.35, 1)
+	end
 	local body = Parts.make(folder, "Block", Vector3.new(long, 0.5, 3.5), cf * CFrame.new(0, 0.45, 0), rgb(0x202A4A), { solid = self.detail > 0 })
 	if self.detail == 0 then
 		Parts.make(folder, "Block", Vector3.new(long, 0.54, 0.9), cf * CFrame.new(0, 0.45, 0), glow, { material = "Neon" })
@@ -446,7 +451,7 @@ function FactoryView.setTop(self: FactoryView, top: number)
 end
 
 function FactoryView.setBelt(self: FactoryView, belt: number, belt2: number)
-	if self.belt ~= belt then
+	if self.belt ~= belt or self.belt2 ~= belt2 then
 		self.belt, self.belt2 = belt, belt2
 		self:reload()
 	end
