@@ -456,6 +456,19 @@ function Session.checkStage(self: Session, i: number, needs: { [string]: number 
 	self:addXp(150)
 end
 
+-- Needing less (after buying a perk, or an update of the game) can finish something that
+-- was almost done. Without this it would wait for ever for items nobody asks for anymore.
+function Session.checkGoals(self: Session)
+	self:checkResearch()
+	if self:rocketOpen() then
+		for i, needs in self:rocketNeeds() do
+			if not self.profile.rocket.done[i] then
+				self:checkStage(i, needs)
+			end
+		end
+	end
+end
+
 function Session.stagesDone(self: Session): number
 	return Rules.stagesDone(self.profile)
 end
@@ -607,7 +620,8 @@ local function addEntity(self: Session, row: any): Factory.Entity
 end
 
 -- Checks and pays for one building. Returns it, or nil and the reason.
-local function placeOne(self: Session, raw: any, removed: { any }): (Factory.Entity?, string?)
+-- id: the number it had before, when undo brings it back.
+local function placeOne(self: Session, raw: any, removed: { any }, id: number?): (Factory.Entity?, string?)
 	if type(raw) ~= "table" or type(raw.t) ~= "string" then
 		return nil, "Unknown building"
 	end
@@ -680,15 +694,12 @@ local function placeOne(self: Session, raw: any, removed: { any }): (Factory.Ent
 		removeEntity(self, old)
 	end
 	local entity =
-		addEntity(self, { t = raw.t, x = raw.x, y = raw.y, z = raw.z, r = raw.r, mk = mk, recipe = recipe, item = item, ch = ch })
+		addEntity(self, { t = raw.t, x = raw.x, y = raw.y, z = raw.z, r = raw.r, mk = mk, recipe = recipe, item = item, ch = ch, id = id })
 	return entity, nil
 end
 
-local function remember(self: Session, added: { any }, removed: { any })
-	if #added == 0 and #removed == 0 then
-		return
-	end
-	table.insert(self.undo, { added = added, removed = removed })
+local function remember(self: Session, step: any)
+	table.insert(self.undo, step)
 	if #self.undo > 30 then
 		table.remove(self.undo, 1)
 	end
@@ -714,10 +725,10 @@ function Session.place(self: Session, rows: any): (boolean, any)
 			end
 		end
 	end
-	remember(self, added, removed)
 	if #added == 0 then
 		return false, why or "Already there"
 	end
+	remember(self, { added = added, removed = removed })
 	touch(self, "stats")
 	return true, { placed = #added, why = why, last = added[#added].id }
 end
@@ -734,8 +745,11 @@ function Session.remove(self: Session, ids: any): (boolean, any)
 			removeEntity(self, entity)
 		end
 	end
-	remember(self, {}, removed)
-	return #removed > 0, if #removed > 0 then { removed = #removed } else "Nothing to remove"
+	if #removed == 0 then
+		return false, "Nothing to remove"
+	end
+	remember(self, { added = {}, removed = removed })
+	return true, { removed = #removed }
 end
 
 -- Moves buildings for free. moves = list of { id, x, y, z, r }
@@ -786,7 +800,7 @@ function Session.move(self: Session, moves: any): (boolean, any)
 		addEntity(self, row)
 		table.insert(after, row)
 	end
-	table.insert(self.undo, { moved = before })
+	remember(self, { moved = before })
 	return true, { moved = #after }
 end
 
@@ -814,7 +828,7 @@ function Session.undoLast(self: Session): (boolean, any)
 	end
 	local why: string? = nil
 	for _, row in step.removed do
-		local _, problem = placeOne(self, row, {})
+		local _, problem = placeOne(self, row, {}, row.id)
 		why = why or problem
 	end
 	return true, { why = why }
@@ -1086,7 +1100,9 @@ function Session.dropContract(self: Session, id: any): (boolean, any)
 end
 
 function Session.rerollOffers(self: Session): (boolean, any)
-	if self.profile.flux < 10 then
+	if not self:contractsOpen() then
+		return false, `Contracts open at level {Session.CONTRACT_LEVEL}`
+	elseif self.profile.flux < 10 then
 		return false, "Not enough Flux"
 	end
 	self.profile.flux -= 10
@@ -1278,6 +1294,7 @@ function Session.buyPerk(self: Session, id: any): (boolean, any)
 	self.profile.cores -= price
 	self.profile.perks[perk.id] = owned + 1
 	self:applyBonuses()
+	self:checkGoals()
 	touch(self, "cores", "perks")
 	return true, { level = owned + 1 }
 end
@@ -1769,6 +1786,7 @@ local function everySecond(self: Session)
 		touch(self, "stats", "rewards")
 	elseif self.seconds % 10 == 0 then
 		touch(self, "stats") -- what was earned and made goes up all the time
+		self:checkGoals()
 	end
 
 	checkQuest(self)

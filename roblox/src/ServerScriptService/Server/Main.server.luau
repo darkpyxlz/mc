@@ -731,6 +731,8 @@ if STUDIO then
 		elseif name == "party" then
 			startParty(1, record.player.DisplayName)
 			return true, nil
+		elseif name == "product" and Config.products[value] and Config.products[value].server then
+			startParty(Config.products[value].server, record.player.DisplayName)
 		end
 		local ok, result = Cheats.run(s, name, value)
 		if ok and result == "plot" then

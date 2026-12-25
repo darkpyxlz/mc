@@ -1546,14 +1546,11 @@ onSet = function(inst, key, value)
 			if string.sub(key, 1, 1) == "@" then
 				I.SetAttribute(twin, string.sub(key, 2), value)
 			else
-				if typeofValue(value) == "Instance" then
-					value = client.map[value]
-				end
-				setProperty(twin, key, value, true)
-				if key == "Character" then
-					if value then
-						fire(twin, "CharacterAdded", value)
-					end
+				-- every client has its own copy of the object
+				local own = if typeofValue(value) == "Instance" then client.map[value] else value
+				setProperty(twin, key, own, true)
+				if key == "Character" and own then
+					fire(twin, "CharacterAdded", own)
 				end
 			end
 		end

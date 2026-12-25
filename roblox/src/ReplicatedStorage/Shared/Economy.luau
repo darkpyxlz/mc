@@ -12,6 +12,7 @@ local Economy = {}
 
 Economy.GALAXY_PRICE = 30000
 Economy.GALAXY_COST = 24000
+Economy.GALAXY_MAX = 55 -- prices stop growing here, before numbers get too big for a computer
 Economy.UPLINK_STEP = 0.08
 Economy.UPLINK_MAX = 50
 Economy.LAND_COST = { 0, 2000, 18000, 150000, 1200000, 6000000 } -- to reach that level
@@ -19,11 +20,11 @@ Economy.LAND_COST = { 0, 2000, 18000, 150000, 1200000, 6000000 } -- to reach tha
 type Owned = { [string]: number }
 
 function Economy.planetPrice(planet: number, galaxy: number): number
-	return Planets.list[planet].price * Economy.GALAXY_PRICE ^ galaxy
+	return Planets.list[planet].price * Economy.GALAXY_PRICE ^ math.min(galaxy, Economy.GALAXY_MAX)
 end
 
 function Economy.planetCost(planet: number, galaxy: number): number
-	return Planets.list[planet].cost * Economy.GALAXY_COST ^ galaxy
+	return Planets.list[planet].cost * Economy.GALAXY_COST ^ math.min(galaxy, Economy.GALAXY_MAX)
 end
 
 -- what one item sells for before bonuses
@@ -97,7 +98,9 @@ end
 
 function Economy.startCredits(planet: number, galaxy: number, perks: Owned): number
 	return round(
-		Planets.list[planet].start * Economy.GALAXY_COST ^ galaxy * (1 + Perks.value(perks, "headstart") / 100)
+		Planets.list[planet].start
+			* Economy.GALAXY_COST ^ math.min(galaxy, Economy.GALAXY_MAX)
+			* (1 + Perks.value(perks, "headstart") / 100)
 	)
 end
 

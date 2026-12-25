@@ -5,7 +5,6 @@
 local RunService = game:GetService("RunService")
 local Workspace = game:GetService("Workspace")
 
-local Buildings = require("@game/ReplicatedStorage/Shared/Buildings")
 local Factory = require("@game/ReplicatedStorage/Shared/Factory")
 local Grid = require("@game/ReplicatedStorage/Shared/Grid")
 local Places = require("@game/ReplicatedStorage/Shared/Places")
@@ -18,7 +17,6 @@ local Fx = require("./Fx")
 local Island = require("./Island")
 local Look = require("./Look")
 local Models = require("./Models")
-local Parts = require("./Parts")
 local Plaza = require("./Plaza")
 
 local World = {}
@@ -260,10 +258,5 @@ function World.setTop(top: number)
 		island.flow.top = top
 	end
 end
-
--- a hint of what a building is: used by the build window
-World.models = Models
-World.buildings = Buildings
-World.parts = Parts
 
 return World
