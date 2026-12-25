@@ -19,6 +19,7 @@ local stack: any = nil
 local showing: { { root: any, text: string, at: number } } = {}
 local order = 0
 
+-- true when the player asked for fewer flashing lights
 function Toasts.calm(): boolean
 	return not State.setting("flash", true) or GuiService.ReducedMotionEnabled
 end

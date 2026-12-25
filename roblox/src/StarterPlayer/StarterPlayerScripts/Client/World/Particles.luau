@@ -1,6 +1,8 @@
 --!strict
 -- Particle effects by name. All textures ship with Roblox itself, so nothing has to be uploaded.
 
+local Workspace = game:GetService("Workspace")
+
 local Parts = require("./Parts")
 
 local Particles = {}
@@ -97,10 +99,32 @@ function Particles.emitter(parent: Instance, name: string, changes: { [string]: 
 	for key, value in changes or {} do
 		(emitter :: any)[key] = value
 	end
-	emitter.Rate *= Particles.amount
+	Particles.scale(emitter)
 	emitter.Name = name
 	emitter.Parent = parent
 	return emitter
+end
+
+-- Emitters remember their full rate, so the quality can change later.
+function Particles.scale(emitter: ParticleEmitter)
+	local full = emitter:GetAttribute("Full")
+	if type(full) ~= "number" then
+		full = emitter.Rate
+		emitter:SetAttribute("Full", full)
+	end
+	emitter.Rate = full :: number * Particles.amount
+end
+
+function Particles.setAmount(amount: number)
+	if amount == Particles.amount then
+		return
+	end
+	Particles.amount = amount
+	for _, inst in Workspace:GetDescendants() do
+		if inst:IsA("ParticleEmitter") then
+			Particles.scale(inst)
+		end
+	end
 end
 
 return Particles

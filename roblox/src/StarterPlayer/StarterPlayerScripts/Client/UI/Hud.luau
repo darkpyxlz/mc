@@ -59,7 +59,7 @@ local MENU = {
 	{ "core", "📦", "Core", C.green },
 	{ "rocket", "🚀", "Rocket", C.red },
 	{ "galaxy", "🪐", "Galaxy", C.violet },
-	{ "more", "☰", "More", C.grey },
+	{ "more", "🧰", "More", C.grey },
 }
 
 local function menuButton(row: { any }, order: number): any
@@ -95,7 +95,7 @@ function Hud.rewardsReady(): number
 	local me = State.me
 	local n = if me.dailyReady then 1 else 0
 	for i, gift in Rewards.gifts do
-		if me.gifts.seconds >= gift.at * 60 and not me.gifts.claimed[tostring(i)] then
+		if State.playedToday() >= gift.at * 60 and not table.find(me.gifts.claimed, i) then
 			n += 1
 		end
 	end
@@ -320,9 +320,11 @@ local function chips()
 		while true do
 			local me = State.me
 			local now = State.now()
-			chip("boost", "⚡", C.yellow, if me.boost > 0 then `2x credits  {Format.time(me.boost)}` else nil)
+			local boost = State.left("boost")
+			local hot, hotLeft = State.hot()
+			chip("boost", "⚡", C.yellow, if boost > 0 then `2x credits  {Format.time(boost)}` else nil)
 			chip("party", "🎉", C.orange, if State.party.ends > now then `Server Party 2x  {Format.time(State.party.ends - now)}` else nil)
-			chip("hot", "🔥", C.red, if me.hot then `{Items.name(me.hot.item)} sells for 2x  {Format.time(me.hot.left)}` else nil)
+			chip("hot", "🔥", C.red, if hot then `{Items.name(hot)} sells for 2x  {Format.time(hotLeft)}` else nil)
 			chip("plan", "🛸", C.cyan, if (me.planLeft or 0) > 0 then `Drones rebuilding: {me.planLeft} left` else nil)
 			chip("saving", "💾", C.grey, if not State.saving then "Progress is not being saved" else nil)
 			task.wait(0.5)
@@ -375,7 +377,7 @@ local function bottomRow()
 	local surge = Kit.button({
 		Name = "Surge", color = C.violet, Size = UDim2.fromOffset(78, 78), corner = 39, LayoutOrder = 1, Parent = bottom, sound = "click",
 		on = function()
-			if State.me.surgeLeft > 0 then
+			if State.left("surgeLeft") > 0 then
 				return
 			elseif State.me.surge < 100 then
 				Net.refused("Mining and selling charge your Surge")
@@ -394,10 +396,12 @@ local function bottomRow()
 	local pulsing: Tween? = nil
 	local function refresh()
 		local me = State.me
-		local running = me.surgeLeft > 0
+		local left = State.left("surgeLeft")
+		local running = left > 0
 		local full = me.surge >= 100
-		Kit.tween(fill, 0.25, { Size = UDim2.fromScale(1, if running then math.clamp(me.surgeLeft / 25, 0, 1) else me.surge / 100) })
-		words.Text = if running then `{math.ceil(me.surgeLeft)}s` elseif full then "READY!" else `{math.floor(me.surge)}%`
+		local lasts = 25 + Perks.value(me.perks, "surge")
+		Kit.tween(fill, 0.25, { Size = UDim2.fromScale(1, if running then math.clamp(left / lasts, 0, 1) else me.surge / 100) })
+		words.Text = if running then `{math.ceil(left)}s` elseif full then "READY!" else `{math.floor(me.surge)}%`
 		bolt.Text = if running then "🔥" else "⚡"
 		if full and not pulsing then
 			pulsing = Kit.pulse(surge.root, 1, 1.13, 0.45)
@@ -410,6 +414,14 @@ local function bottomRow()
 	end
 	State.on({ "surge", "surgeLeft" }, refresh)
 	refresh()
+	task.spawn(function()
+		while true do
+			task.wait(0.5)
+			if State.me.surgeLeft > 0 then
+				refresh()
+			end
+		end
+	end)
 
 	local build = Kit.button({
 		Name = "Build", color = C.green, icon = "🔨", text = "BUILD", size = 30, Size = UDim2.fromOffset(214, 70), corner = 20, LayoutOrder = 2, Parent = bottom, sound = "open",
@@ -483,7 +495,7 @@ function Hud.start()
 			Windows.close()
 			Build.toggle()
 		elseif input.KeyCode == Enum.KeyCode.G and not Build.open and surgeButton then
-			if State.me.surge >= 100 and State.me.surgeLeft <= 0 then
+			if State.me.surge >= 100 and State.left("surgeLeft") <= 0 then
 				Net.send("surge")
 			end
 		end

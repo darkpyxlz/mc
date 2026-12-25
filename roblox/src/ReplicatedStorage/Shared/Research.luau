@@ -43,7 +43,7 @@ local list: { Node } = {
 		"Coal Generators make power. Pylons share it with everything nearby."),
 	n("elevation", "Sky Decks", "⏫", 1, 3, 1, 2500, { "pressing" }, { iron_plate = 30, gear = 20 },
 		"Build on two more levels. Lifts carry items between them."),
-	n("glassmaking", "Glassmaking", "🪟", 1, 3, 3, 2500, { "pressing" }, { iron_plate = 25, copper_ingot = 40 },
+	n("glassmaking", "Glassmaking", "🖼️", 1, 3, 3, 2500, { "pressing" }, { iron_plate = 25, copper_ingot = 40 },
 		"Smelters can melt quartz into glass.", { recipes = { "glass" } }),
 	n("assembly", "Assembly Line", "🦾", 1, 4, 2, 4000, { "electricity" }, { iron_plate = 40, copper_wire = 60 },
 		"The Assembler builds circuits, and much more later.", { recipes = { "circuit" } }),
@@ -95,7 +95,7 @@ local list: { Node } = {
 		"Engines that can steer. The last piece of the Kestrel.", { recipes = { "vector_engine" } }),
 
 	-- Glacia -------------------------------------------------------------------
-	n("lithium_works", "Lithium Works", "🪫", 3, 1, 2, 200000, { "vector_flight" }, { lithium_ore = 100, plastic = 30 },
+	n("lithium_works", "Lithium Works", "🔌", 3, 1, 2, 200000, { "vector_flight" }, { lithium_ore = 100, plastic = 30 },
 		"Smelt lithium and build ion cells.", { recipes = { "lithium", "ion_cell" } }),
 	n("cryogenics", "Cryogenics", "❄️", 3, 2, 2, 400000, { "lithium_works" }, { cryonite = 80, titanium_plate = 30 },
 		"The Cryo Lab makes superconductors.", { recipes = { "coolant", "superconductor" } }),

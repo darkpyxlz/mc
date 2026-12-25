@@ -64,7 +64,7 @@ local function create(window: Window)
 		Name = "Title", Size = UDim2.new(1, -140, 0, 44), Position = UDim2.fromOffset(66, 9), TextXAlignment = Enum.TextXAlignment.Left, Parent = frame, ZIndex = 2,
 	})
 	local close = Kit.round({
-		Name = "Close", width = 42, icon = "✕", color = C.red, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 11), sound = "close",
+		Name = "Close", width = 42, text = "X", size = 24, color = C.red, AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -12, 0, 11), sound = "close",
 		on = function()
 			Windows.close()
 		end,

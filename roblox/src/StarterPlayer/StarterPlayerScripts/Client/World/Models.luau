@@ -803,6 +803,7 @@ function Models.build(t: string, mk: number, accent: number, lite: boolean, cf: 
 	for _, i in template.emitters do
 		for _, child in parts[i]:GetChildren() do
 			if child:IsA("ParticleEmitter") then
+				Particles.scale(child)
 				table.insert(emitters, child)
 			end
 		end

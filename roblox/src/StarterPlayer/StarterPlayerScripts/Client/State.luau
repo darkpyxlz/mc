@@ -160,10 +160,13 @@ function State.applyChanges(index: number, changes: { any }): { [number]: string
 	return touched
 end
 
+local heardAt: { [string]: number } = {} -- when the server last told us about a part
+
 function State.merge(changes: { [string]: any })
 	local keys = {}
 	for key, value in changes do
 		State.me[key] = value
+		heardAt[key] = os.clock()
 		table.insert(keys, key)
 	end
 	if changes.perks or changes.research then
@@ -173,6 +176,31 @@ function State.merge(changes: { [string]: any })
 end
 
 -- Handy questions ----------------------------------------------------------------------------
+
+-- Seconds since the server last sent this part.
+function State.since(key: string): number
+	return os.clock() - (heardAt[key] or os.clock())
+end
+
+-- A countdown. The server only sends it now and then, so this fills in the seconds between.
+function State.left(key: string): number
+	return math.max(0, (State.me[key] or 0) - State.since(key))
+end
+
+-- the hot item and the seconds left, if there is one
+function State.hot(): (string?, number)
+	local hot = State.me.hot
+	local left = if hot then hot.left - State.since("hot") else 0
+	if left > 0 then
+		return hot.item, left
+	end
+	return nil, 0
+end
+
+-- seconds played today
+function State.playedToday(): number
+	return State.me.gifts.seconds + State.since("gifts")
+end
 
 function State.planet(): Planets.Planet
 	return Planets.list[State.me.planet or 1]

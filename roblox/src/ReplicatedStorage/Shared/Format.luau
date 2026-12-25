@@ -8,7 +8,7 @@ local SUFFIX = { "", "K", "M", "B", "T", "Qa", "Qi", "Sx", "Sp", "Oc", "No", "Dc
 -- 1234 -> "1,234"   56789 -> "56.7K"   3.2e9 -> "3.20B"
 function Format.short(n: number): string
 	if n ~= n or n == math.huge then
-		return "∞"
+		return "♾️"
 	end
 	local sign = if n < 0 then "-" else ""
 	n = math.abs(n)

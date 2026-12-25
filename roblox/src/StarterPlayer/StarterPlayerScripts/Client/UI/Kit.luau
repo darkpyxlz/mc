@@ -4,11 +4,12 @@
 
 local RunService = game:GetService("RunService")
 local TweenService = game:GetService("TweenService")
+local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
 local Buildings = require("@game/ReplicatedStorage/Shared/Buildings")
-local Items = require("@game/ReplicatedStorage/Shared/Items")
 local Audio = require("../Audio")
+local Quality = require("../Quality")
 local State = require("../State")
 local ItemModels = require("../World/ItemModels")
 local Models = require("../World/Models")
@@ -429,6 +430,131 @@ function Kit.bar(options: { [string]: any }): Bar
 	return self
 end
 
+-- Controls -------------------------------------------------------------------------------------------------
+
+-- A row of tabs. rows = { { id, icon, text } }. Returns the row and select(id).
+function Kit.tabs(parent: any, rows: { { any } }, width: number, on: (string) -> ()): (any, (string) -> ())
+	local row = new("Frame", {
+		Name = "Tabs", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 42), _list = { "x", 8, "left", "center" }, Parent = parent,
+	})
+	local buttons: { [string]: Button } = {}
+	local function select(id: string)
+		for name, button in buttons do
+			button:set(nil, if name == id then C.violet else C.card2)
+		end
+	end
+	for i, tab in rows do
+		buttons[tab[1]] = Kit.button({
+			Name = tab[1], icon = tab[2], text = tab[3], size = 16, color = C.card2, corner = 12, Size = UDim2.fromOffset(width, 40), LayoutOrder = i, Parent = row,
+			on = function()
+				select(tab[1])
+				on(tab[1])
+			end,
+		})
+	end
+	return row, select
+end
+
+export type Updates = { () -> () }
+export type Pages = { [string]: (any, Updates) -> () }
+
+-- Fills a window with tabs. pages[id](page, updates) builds a page and adds functions that
+-- keep it fresh. first() names the tab to start with. Returns the window's refresh function.
+function Kit.tabbed(body: any, rows: { { any } }, width: number, pages: Pages, first: () -> string): (any?) -> ()
+	local page = new("Frame", { Name = "Page", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 50), Size = UDim2.new(1, 0, 1, -50), Parent = body })
+	local updates: Updates = {}
+	local current: string? = nil
+	local asked: any = nil
+	local function show(id: string)
+		current = id
+		page:ClearAllChildren()
+		updates = {}
+		pages[id](page, updates)
+	end
+	local _, select = Kit.tabs(body, rows, width, function(id: string)
+		show(id)
+		for _, update in updates do
+			update()
+		end
+	end)
+	return function(argument: any?)
+		local want = if argument and argument ~= asked then argument elseif current == nil then first() else nil
+		asked = argument
+		if want then
+			show(want)
+			select(want)
+		end
+		for _, update in updates do
+			update()
+		end
+	end
+end
+
+-- An on/off switch. on(value) runs when it is flipped. Returns set(value).
+function Kit.switch(props: { [string]: any }, value: boolean, on: (boolean) -> ()): (boolean) -> ()
+	local knob = new("Frame", { Name = "Knob", Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(0, 0.5), BackgroundColor3 = 0xFFFFFF, _corner = 14 })
+	local root = new("TextButton", {
+		Name = "Switch", Size = UDim2.fromOffset(66, 34), BackgroundTransparency = 0, _corner = 17, _stroke = { C.dark, 1.5, 0.2 },
+		Position = props.Position, AnchorPoint = props.AnchorPoint, Parent = props.Parent,
+	}, { knob })
+	local current = value
+	local function show(seconds: number)
+		Kit.tween(knob, seconds, { Position = UDim2.new(if current then 1 else 0, if current then -31 else 3, 0.5, 0) })
+		Kit.tween(root, seconds, { BackgroundColor3 = rgb(if current then C.green else C.grey) })
+	end
+	root.Activated:Connect(function()
+		current = not current
+		Audio.play("click")
+		show(0.15)
+		on(current)
+	end)
+	show(0)
+	return function(new_: boolean)
+		if new_ ~= current then
+			current = new_
+			show(0.15)
+		end
+	end
+end
+
+-- A slider from 0 to 1. on(value, finished) runs while dragging.
+function Kit.slider(props: { [string]: any }, value: number, on: (number, boolean) -> ())
+	local fill = new("Frame", { Name = "Fill", Size = UDim2.fromScale(value, 1), BackgroundColor3 = 0xFFFFFF, _corner = UDim.new(0.5, 0), _gradient = { C.cyan, C.violet, rotation = 0 } })
+	local knob = new("Frame", { Name = "Knob", Size = UDim2.fromOffset(28, 28), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(value, 0.5), BackgroundColor3 = 0xFFFFFF, _corner = 14, ZIndex = 3 })
+	local track = new("Frame", {
+		Name = "Track", Size = UDim2.new(1, -28, 0, 14), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), BackgroundColor3 = C.dark, _corner = UDim.new(0.5, 0),
+	}, { fill, knob })
+	local root = new("TextButton", { Name = "Slider", Size = props.Size, Position = props.Position, AnchorPoint = props.AnchorPoint, Parent = props.Parent }, { track })
+	local dragging = false
+	local current = value
+	local function move(x: number, done: boolean)
+		current = math.clamp((x - track.AbsolutePosition.X) / math.max(1, track.AbsoluteSize.X), 0, 1)
+		fill.Size = UDim2.fromScale(current, 1)
+		knob.Position = UDim2.fromScale(current, 0.5)
+		on(current, done)
+	end
+	local function pointer(input: InputObject): boolean
+		return input.UserInputType == Enum.UserInputType.MouseButton1 or input.UserInputType == Enum.UserInputType.Touch
+	end
+	root.InputBegan:Connect(function(input: InputObject)
+		if pointer(input) then
+			dragging = true
+			move(input.Position.X, false)
+		end
+	end)
+	UserInputService.InputChanged:Connect(function(input: InputObject)
+		if dragging and (input.UserInputType == Enum.UserInputType.MouseMovement or input.UserInputType == Enum.UserInputType.Touch) then
+			move(input.Position.X, false)
+		end
+	end)
+	UserInputService.InputEnded:Connect(function(input: InputObject)
+		if dragging and pointer(input) then
+			dragging = false
+			on(current, true)
+		end
+	end)
+end
+
 -- 3D icons ---------------------------------------------------------------------------------------------------
 
 local function viewport(props: { [string]: any }): any
@@ -525,7 +651,7 @@ end
 
 -- Paper confetti from a point on the screen (in layout units of a layer).
 function Kit.confetti(layer: any, x: number, y: number, count: number)
-	if State.setting("quality", 2) == 0 then
+	if Quality.level == 0 then
 		count = math.floor(count / 3)
 	end
 	local pieces = {}
@@ -570,11 +696,6 @@ function Kit.pulse(inst: any, from: number, to: number, seconds: number): Tween
 	local tween = TweenService:Create(scale, TweenInfo.new(seconds, Enum.EasingStyle.Sine, Enum.EasingDirection.InOut, -1, true), { Scale = to })
 	tween:Play()
 	return tween
-end
-
--- hides the words nobody can read: icon and name of an item
-function Kit.itemName(id: string): string
-	return Items.name(id)
 end
 
 return Kit

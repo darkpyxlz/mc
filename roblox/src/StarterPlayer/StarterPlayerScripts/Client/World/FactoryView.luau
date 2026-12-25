@@ -47,7 +47,7 @@ local STATE_COLORS = {
 local WARNINGS = {
 	[Factory.NO_POWER] = "⚡",
 	[Factory.NO_RECIPE] = "❓",
-	[Factory.NO_FUEL] = "🪫",
+	[Factory.NO_FUEL] = "⛽",
 }
 
 -- far away machines: main colour, glow colour, height

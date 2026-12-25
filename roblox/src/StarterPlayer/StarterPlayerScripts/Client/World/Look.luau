@@ -140,7 +140,7 @@ local function setAir(kind: string)
 	for key, value in airKinds[kind] do
 		(emitter :: any)[key] = value
 	end
-	emitter.Rate *= Particles.amount
+	Particles.scale(emitter)
 	emitter.Shape = Enum.ParticleEmitterShape.Box
 	emitter.ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume
 	emitter.SpreadAngle = Vector2.new(180, 180)
@@ -169,7 +169,6 @@ function Look.apply(index: number, seconds: number)
 	end
 	Lighting.EnvironmentDiffuseScale = 1
 	Lighting.EnvironmentSpecularScale = 1
-	Lighting.GlobalShadows = true
 	Lighting.GeographicLatitude = 28
 	to(Lighting, {
 		Ambient = rgb(look.ambient),

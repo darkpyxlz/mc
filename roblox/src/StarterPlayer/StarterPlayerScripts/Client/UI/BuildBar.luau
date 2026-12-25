@@ -153,11 +153,11 @@ local function levels()
 		Name = "Levels", AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -12, 0.5, 26), Size = UDim2.fromOffset(74, 214), _corner = 18,
 		_list = { "y", 6, "center", "center" }, Parent = layer,
 	})
-	local up = Kit.button({ text = "▲", size = 20, color = C.blue, Size = UDim2.fromOffset(54, 42), LayoutOrder = 1, Parent = box, on = function()
+	local up = Kit.button({ icon = "⬆️", size = 20, color = C.blue, Size = UDim2.fromOffset(54, 42), LayoutOrder = 1, Parent = box, on = function()
 		Build.setLevel(Build.level + 1)
 	end })
 	local label = Kit.title("Level 1", 14, { Size = UDim2.fromOffset(66, 22), LayoutOrder = 2, Parent = box })
-	local down = Kit.button({ text = "▼", size = 20, color = C.blue, Size = UDim2.fromOffset(54, 42), LayoutOrder = 3, Parent = box, on = function()
+	local down = Kit.button({ icon = "⬇️", size = 20, color = C.blue, Size = UDim2.fromOffset(54, 42), LayoutOrder = 3, Parent = box, on = function()
 		Build.setLevel(Build.level - 1)
 	end })
 	local view = Kit.button({ text = "2D", size = 20, color = C.violet, Size = UDim2.fromOffset(54, 46), LayoutOrder = 4, Parent = box, on = function()

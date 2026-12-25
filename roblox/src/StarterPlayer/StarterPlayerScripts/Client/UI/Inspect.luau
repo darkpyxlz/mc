@@ -58,7 +58,7 @@ local function recipeRow(parent: any, recipe: Recipes.Recipe, width: number): an
 	end
 	icons(recipe.input)
 	order += 1
-	Kit.title("➜", 22, { Size = UDim2.fromOffset(26, width), LayoutOrder = order, TextColor3 = C.green, Parent = row })
+	Kit.title(">", 26, { Size = UDim2.fromOffset(26, width), LayoutOrder = order, TextColor3 = C.green, Parent = row })
 	icons(recipe.output)
 	return row
 end
