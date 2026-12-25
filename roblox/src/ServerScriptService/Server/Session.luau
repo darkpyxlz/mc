@@ -16,6 +16,7 @@ local Planets = require("@game/ReplicatedStorage/Shared/Planets")
 local Quests = require("@game/ReplicatedStorage/Shared/Quests")
 local Recipes = require("@game/ReplicatedStorage/Shared/Recipes")
 local Research = require("@game/ReplicatedStorage/Shared/Research")
+local Rules = require("@game/ReplicatedStorage/Shared/Rules")
 local Rewards = require("@game/ReplicatedStorage/Shared/Rewards")
 
 export type Env = {
@@ -48,6 +49,11 @@ local function newRun()
 	}
 end
 
+-- Stage lists always have one entry per stage: saving drops everything after a gap in a list.
+local function newRocket()
+	return { got = { {}, {}, {}, {}, {} }, done = { false, false, false, false, false }, launched = false }
+end
+
 function Session.newProfile(now: number): any
 	return {
 		v = 1,
@@ -75,7 +81,7 @@ function Session.newProfile(now: number): any
 		contracts = {},
 		contractId = 0,
 		offerTimer = 0,
-		rocket = { got = {}, done = {}, launched = false },
+		rocket = newRocket(),
 		stats = {
 			mined = 0, placed = 0, earned = 0, made = 0, contracts = 0, launches = 0, research = 0,
 			surges = 0, meteors = 0, dailies = 0, upgrades = 0, minutes = 0,
@@ -165,7 +171,6 @@ export type Session = typeof(Session.new({} :: any, {} :: any))
 -- Connects a new factory to the rules.
 function Session.hook(self: Session)
 	local factory = self.factory
-	factory.trackFlow = true
 	factory.canUse = function(recipe: string): boolean
 		return Research.recipeOpen(self.profile.research, recipe)
 	end
@@ -336,37 +341,16 @@ end
 -- The Core ------------------------------------------------------------------------
 
 function Session.rocketNeeds(self: Session): { { [string]: number } }
-	local profile = self.profile
-	return Economy.rocketNeeds(profile.planet, profile.launches[profile.planet], profile.galaxy, profile.perks)
+	return Rules.rocketNeeds(self.profile)
 end
 
 function Session.rocketOpen(self: Session): boolean
-	return self.profile.research.rocketry == true and not self.profile.rocket.launched
+	return Rules.rocketOpen(self.profile)
 end
 
 -- everything contracts, research and the rocket are waiting for: { [item] = count }
 function Session.wants(self: Session): { [string]: number }
-	local profile = self.profile
-	local out: { [string]: number } = {}
-	for _, contract in profile.contracts do
-		out[contract.item] = (out[contract.item] or 0) + contract.n - contract.got
-	end
-	if profile.project then
-		for item, n in Economy.researchItems(Research.byId[profile.project.id], profile.perks) do
-			out[item] = (out[item] or 0) + math.max(0, n - (profile.project.got[item] or 0))
-		end
-	end
-	if self:rocketOpen() then
-		for i, needs in self:rocketNeeds() do
-			if not profile.rocket.done[i] then
-				local got = profile.rocket.got[i] or {}
-				for item, n in needs do
-					out[item] = (out[item] or 0) + math.max(0, n - (got[item] or 0))
-				end
-			end
-		end
-	end
-	return out
+	return Rules.wants(self.profile)
 end
 
 local function finishContract(self: Session, contract: any)
@@ -419,10 +403,6 @@ local function useItems(self: Session, item: string, n: number): number
 		for i, needs in self:rocketNeeds() do
 			if needs[item] and not profile.rocket.done[i] and n > 0 then
 				local got = profile.rocket.got[i]
-				if not got then
-					got = {}
-					profile.rocket.got[i] = got
-				end
 				local give = math.min(n, math.max(0, needs[item] - (got[item] or 0)))
 				if give > 0 then
 					got[item] = (got[item] or 0) + give
@@ -470,19 +450,14 @@ function Session.checkStage(self: Session, i: number, needs: { [string]: number 
 	end
 	rocket.done[i] = true
 	local count = self:stagesDone()
+	table.insert(self.changes, { "rocket", table.clone(rocket.done) })
 	touch(self, "rocket")
 	self:tell("stage", { stage = i, done = count, total = #Planets.list[self.profile.planet].rocket.stages })
 	self:addXp(150)
 end
 
 function Session.stagesDone(self: Session): number
-	local n = 0
-	for _, done in self.profile.rocket.done do
-		if done then
-			n += 1
-		end
-	end
-	return n
+	return Rules.stagesDone(self.profile)
 end
 
 local function sell(self: Session, item: string, n: number)
@@ -576,13 +551,11 @@ end
 -- Building ------------------------------------------------------------------------
 
 function Session.unlocked(self: Session, t: string): boolean
-	local def = Buildings.byId[t]
-	return def ~= nil and (def.unlock == nil or self.profile.research[def.unlock] == true)
+	return Rules.unlocked(self.profile, t)
 end
 
 function Session.mkOpen(self: Session, mk: number): boolean
-	local unlock = (Buildings.mk[mk] :: any).unlock
-	return unlock == nil or self.profile.research[unlock] == true
+	return Rules.mkOpen(self.profile, mk)
 end
 
 local function rowOf(entity: Factory.Entity): any
@@ -1169,14 +1142,18 @@ function Session.startSurge(self: Session): (boolean, any)
 	self.surgeLeft = SURGE_SECONDS + Perks.value(self.profile.perks, "surge")
 	self.profile.run.surges += 1
 	self.profile.stats.surges += 1
+	table.insert(self.changes, { "surge", self.surgeLeft })
 	touch(self, "surge", "stats")
 	return true, { seconds = self.surgeLeft }
 end
 
--- A meteor was caught.
-function Session.meteor(self: Session): any
+-- A meteor (or a Flux crystal from the aurora) was caught.
+function Session.meteor(self: Session, kind: string?): any
 	self.profile.stats.meteors += 1
 	touch(self, "stats")
+	if kind == "flux" then
+		return self:give({ flux = 2 })
+	end
 	local reward = self:give({ minutes = 0.6, flux = if self.env.random() < 0.35 then 3 else 0 })
 	self:charge(10)
 	return reward
@@ -1185,7 +1162,7 @@ end
 -- Rocket -----------------------------------------------------------------------------
 
 function Session.canLaunch(self: Session): boolean
-	return self:rocketOpen() and self:stagesDone() >= #Planets.list[self.profile.planet].rocket.stages
+	return Rules.canLaunch(self.profile)
 end
 
 function Session.launch(self: Session): (boolean, any)
@@ -1254,7 +1231,7 @@ function Session.travel(self: Session, planet: any): (boolean, any)
 	profile.offers = {}
 	profile.offerTimer = 0
 	profile.project = nil
-	profile.rocket = { got = {}, done = {}, launched = false }
+	profile.rocket = newRocket()
 	profile.rate = 0
 	profile.plan = nil
 	self.surgeLeft = 0
@@ -1667,6 +1644,7 @@ local function checkQuest(self: Session)
 		self:addXp(100)
 	end
 end
+
 -- Time ------------------------------------------------------------------------------------------
 
 local function everySecond(self: Session)

@@ -43,7 +43,7 @@ Sounds.effects = {
 -- looping sounds
 Sounds.loops = {
 	rocket = { 9119413402, 1, 0.8 },
-	factory = { 9113910297, 0.12, 1 },
+	factory = { 9113910422, 0.12, 1 },
 	wind = { 9114057128, 0.12, 1 },
 } :: { [string]: { number } }
 
@@ -51,7 +51,7 @@ Sounds.music = {
 	verdant = { 9046862941, 9046863253 },
 	cinder = { 9045937895, 9038252619 },
 	glacia = { 9045935780, 1844634116 },
-	auric = { 9040296745, 1836077667 },
+	auric = { 9040296745, 1836594385 },
 	nyx = { 1842960025, 9046476113 },
 	launch = { 9047876673 },
 } :: { [string]: { number } }
