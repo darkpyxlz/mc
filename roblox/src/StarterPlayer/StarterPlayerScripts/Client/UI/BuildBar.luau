@@ -237,7 +237,9 @@ local function infoLine()
 		local def = if what then Buildings.byId[what.t] else nil
 		local line = ""
 		if tool == "pick" then
-			line = if State.touch then "Tap a building to change it. Pick one below to build." else "Click a building to change it, or pick one below. Right-drag turns the view."
+			line = if State.gamepad then "Point at a building to change it, or choose a new one."
+				elseif State.touch then "Tap a building to change it. Pick one below to build."
+				else "Click a building to change it, or pick one below. Right-drag turns the view."
 		elseif tool == "delete" then
 			line = "Click or drag over buildings to remove them. You get all your money back."
 		elseif tool == "area" then
@@ -333,6 +335,41 @@ function BuildBar.start()
 			refreshCards()
 		end
 	end)
+	-- with a controller: one card further, one tab further
+	local function step(by: number)
+		local open: { { id: string, slot: number } } = {}
+		local at = 0
+		local what = Build.what
+		for i, def in listOf(BuildBar.category) do
+			if Rules.unlocked(State.me, def.id) then
+				table.insert(open, { id = def.id, slot = i })
+				if what and what.t == def.id then
+					at = #open
+				end
+			end
+		end
+		if #open == 0 then
+			return
+		end
+		local pick = open[if at == 0 then (if by > 0 then 1 else #open) else (at - 1 + by) % #open + 1]
+		Build.choose(pick.id)
+		scroller.CanvasPosition = Vector2.new(math.max(0, (pick.slot - 4) * 105), 0)
+	end
+	Build.onStep = step
+	Build.onKind = function(by: number)
+		local at = 1
+		for i, row in CATEGORIES do
+			if row[1] == BuildBar.category then
+				at = i
+			end
+		end
+		Build.setTool("pick")
+		BuildBar.show(CATEGORIES[(at - 1 + by) % #CATEGORIES + 1][1] :: string)
+		step(1)
+	end
+	Build.covered = function(): boolean
+		return Windows.current ~= nil
+	end
 	Build.onNumber = function(i: number)
 		local def = listOf(BuildBar.category)[i]
 		if def and Rules.unlocked(State.me, def.id) then

@@ -2132,8 +2132,16 @@ METHODS.UserInputService = {
 	GetFocusedTextBox = function()
 		return nil
 	end,
-	GetGamepadState = function()
-		return {}
+	GetGamepadState = function(self)
+		local list = {}
+		for name, at in data(self).realm.sticks or {} do
+			table.insert(list, { KeyCode = Enum.KeyCode[name], Position = V3.new(at.X, at.Y, 0) })
+		end
+		return list
+	end,
+	GetImageForKeyCode = function(_, key)
+		assert(key, "no key")
+		return "rbxasset://textures/ui/Controls/xboxA.png"
 	end,
 }
 METHODS.ContextActionService = {
@@ -2147,6 +2155,16 @@ METHODS.GuiService = {
 	end,
 	IsTenFootInterface = function()
 		return false
+	end,
+	-- the first button inside that can be seen
+	Select = function(self, parent)
+		assert(parent, "nothing to select in")
+		for _, inst in parent:GetDescendants() do
+			if inst:IsA("GuiButton") and inst.Selectable and Engine.rect(inst) then
+				self.SelectedObject = inst
+				return
+			end
+		end
 	end,
 }
 METHODS.StarterGui = {
@@ -2282,8 +2300,8 @@ function Engine.server(cloud, options)
 		input.TouchEnabled = o.touch == true
 		input.MouseEnabled = not o.touch
 		input.KeyboardEnabled = not o.touch
-		input.GamepadEnabled = false
-		input.PreferredInput = if o.touch then Enum.PreferredInput.Touch else Enum.PreferredInput.KeyboardAndMouse
+		input.GamepadEnabled = o.pad == true
+		input.PreferredInput = if o.touch then Enum.PreferredInput.Touch elseif o.pad then Enum.PreferredInput.Gamepad else Enum.PreferredInput.KeyboardAndMouse
 		-- Roblox's own buttons at the top of the screen
 		data(client.service("GuiService")).props.TopbarInset = roblox.Rect.new(V2.new(if o.touch then 212 else 164, 0), V2.new(o.width or 1280, 58))
 		for name in SHARED do

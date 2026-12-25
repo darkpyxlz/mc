@@ -157,9 +157,11 @@ local function landmark(ray: Ray): string?
 	return nil
 end
 
-local function mouseRay(): Ray
-	local mouse = UserInputService:GetMouseLocation()
-	return Workspace.CurrentCamera:ViewportPointToRay(mouse.X, mouse.Y)
+-- where the player points: the mouse, or the middle of the screen with a controller
+local function aim(): Ray
+	local camera = Workspace.CurrentCamera
+	local at = if State.gamepad then camera.ViewportSize / 2 else UserInputService:GetMouseLocation()
+	return camera:ViewportPointToRay(at.X, at.Y)
 end
 
 -- pressing the button or a finger: start mining if there is a rock
@@ -245,9 +247,7 @@ function Mining.start()
 		local kind = input.UserInputType
 		if kind == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
 			downAt, downPos = os.clock(), input.Position
-			local camera = Workspace.CurrentCamera
-			local ray = if State.gamepad then camera:ViewportPointToRay(camera.ViewportSize.X / 2, camera.ViewportSize.Y / 2) else mouseRay()
-			if begin(ray) then
+			if begin(aim()) then
 				downAt = 0
 			end
 		elseif kind == Enum.UserInputType.Touch and not finger then
@@ -268,7 +268,7 @@ function Mining.start()
 		if kind == Enum.UserInputType.MouseButton1 or input.KeyCode == Enum.KeyCode.ButtonR2 then
 			target = nil
 			if quick and not Build.open then
-				click(mouseRay())
+				click(aim())
 			end
 			downAt = 0
 		elseif input == finger then
@@ -301,7 +301,7 @@ function Mining.start()
 		if target and os.clock() - lastHit >= EVERY then
 			if not State.touch and not State.gamepad then
 				-- follow the mouse from rock to rock
-				local rock = rockAt(mouseRay())
+				local rock = rockAt(aim())
 				if rock then
 					target = rock
 				end
@@ -309,7 +309,7 @@ function Mining.start()
 			hit()
 		end
 		if not State.touch then
-			showHover(mouseRay())
+			showHover(aim())
 		end
 	end)
 end

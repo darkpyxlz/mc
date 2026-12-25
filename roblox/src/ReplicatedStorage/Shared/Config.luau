@@ -4,10 +4,10 @@
 -- ============================================================================
 --  1. Publish the game, then create your passes, products and badges on
 --     create.roblox.com (or run tools/setup.mjs, which does it for you).
---  2. Paste each ID over the 0 next to it.
+--  2. Paste each ID over the 0 next to it. SETUP.md has all the steps.
 --
---  An ID of 0 means "not set up yet": players never see that item. In Studio it
---  is shown greyed out so you can check how the shop looks.
+--  An ID of 0 means "not set up yet": players never see that item. In Studio its
+--  button says "Test (no ID)" and gives you the item for free, so you can try it.
 --
 --  Prices here are only suggestions for the setup script. The shop always shows
 --  the real price from Roblox.
@@ -17,7 +17,7 @@ local Config = {}
 
 Config.GAME_NAME = "Starlift Factory"
 
--- Your Roblox user ID and group ID (0 = none). Joining the group gives a small bonus.
+-- Your group's ID (0 = none). Members of the group get 5% more credits.
 Config.GROUP_ID = 0
 
 -- ---------------------------------------------------------------- Game passes

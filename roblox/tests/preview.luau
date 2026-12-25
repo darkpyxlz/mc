@@ -142,6 +142,37 @@ function scenes.launch()
 		shoot(`launch{i}{suffix}`, nil, { seconds = 0.4 })
 	end
 end
+-- pictures for the store page
+local STORE = { gui = false, signs = false, seconds = 0.8 }
+local function hideGuide()
+	client.require(CLIENT .. "UI/Hud.luau").setVisible(false) -- the arrow goes with it
+end
+function scenes.liftoff()
+	ask("cheat", "demo")
+	for _ = 1, 4 do
+		ask("cheat", "parts")
+	end
+	hideGuide()
+	Engine.run(20, 1 / 30)
+	client.require(CLIENT .. "UI/RocketPanel.luau").onLaunch()
+	Engine.run(7.3, 1 / 30)
+	for name, eye in {
+		a = view(38, 18, -262, 4, 46, -170, 62), b = view(-36, 12, -256, 2, 48, -172, 66), c = view(24, 9, -250, 0, 52, -180, 74), d = view(-60, 40, -262, 6, 40, -150, 60),
+	} do
+		Dump.write(client, `{folder}/liftoff{suffix}_{name}.json`, { seconds = 0.03, gui = false, signs = false, camera = eye })
+	end
+end
+-- the working factory from a few sides
+function scenes.store()
+	ask("cheat", "demo")
+	hideGuide()
+	Engine.run(25, 1 / 30)
+	for name, eye in {
+		front = view(0, 40, 70, 0, 14, -50, 62), side = view(58, 30, -24, 2, 9, -4, 58), corner = view(-84, 44, 62, -14, 2, -8, 56), low = view(-34, 17, 40, 4, 12, -10, 62),
+	} do
+		shoot(`store{suffix}_{name}`, eye, STORE)
+	end
+end
 -- the loading screen while it moves
 function scenes.loading()
 	local late = server:join({ id = 9, name = "Eve", width = 1280, height = 720, client = "src/ReplicatedFirst/Loading.client.luau" })

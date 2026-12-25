@@ -9,6 +9,8 @@ local Research = require("./Research")
 
 local Rules = {}
 
+Rules.SURGE_SECONDS = 20 -- the Storm Heart perk adds to this
+
 function Rules.rocketNeeds(p: any): { { [string]: number } }
 	return Economy.rocketNeeds(p.planet, p.launches[p.planet], p.galaxy, p.perks)
 end

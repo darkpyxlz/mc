@@ -26,7 +26,6 @@ export type Env = {
 }
 
 local DAY = 86400
-local SURGE_SECONDS = 20
 local HOT_SECONDS = 300
 local OFFER_COUNT = 3
 local OFFER_SECONDS = 480
@@ -1159,7 +1158,7 @@ function Session.startSurge(self: Session): (boolean, any)
 		return false, "Surge is still charging"
 	end
 	self.profile.surge = 0
-	self.surgeLeft = SURGE_SECONDS + Perks.value(self.profile.perks, "surge")
+	self.surgeLeft = Rules.SURGE_SECONDS + Perks.value(self.profile.perks, "surge")
 	self.profile.run.surges += 1
 	self.profile.stats.surges += 1
 	table.insert(self.changes, { "surge", self.surgeLeft })

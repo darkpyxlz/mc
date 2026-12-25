@@ -27,11 +27,11 @@ local new = Kit.new
 local Hud = {}
 
 Hud.buttons = {} :: { [string]: any } -- for the guide arrow
+Hud.menu = nil :: any
 local badges: { [string]: { root: any, label: any } } = {}
 local layer: any = nil
 local menu: any = nil
 local bottom: any = nil
-local surgeButton: any = nil
 
 -- Pieces ----------------------------------------------------------------------------------------
 
@@ -368,47 +368,47 @@ local function eventBanner()
 	end)
 end
 
+local function surge()
+	if State.left("surgeLeft") > 0 then
+		return
+	elseif State.me.surge < 100 then
+		Net.refused("Mining and selling charge your Surge")
+	else
+		Net.send("surge")
+	end
+end
+
 local function bottomRow()
 	bottom = new("Frame", {
 		Name = "Bottom", AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -14), Size = UDim2.fromOffset(460, 84), BackgroundTransparency = 1,
 		_list = { "x", 14, "center", "center" }, Parent = layer,
 	})
 	-- Surge: a round gauge that fills up
-	local surge = Kit.button({
-		Name = "Surge", color = C.violet, Size = UDim2.fromOffset(78, 78), corner = 39, LayoutOrder = 1, Parent = bottom, sound = "click",
-		on = function()
-			if State.left("surgeLeft") > 0 then
-				return
-			elseif State.me.surge < 100 then
-				Net.refused("Mining and selling charge your Surge")
-				return
-			end
-			Net.send("surge")
-		end,
+	local button = Kit.button({
+		Name = "Surge", color = C.violet, Size = UDim2.fromOffset(78, 78), corner = 39, LayoutOrder = 1, Parent = bottom, sound = "click", on = surge,
 	})
-	surgeButton = surge
-	Hud.buttons.surge = surge.root
+	Hud.buttons.surge = button.root
 	-- the fill rises from the bottom, cut to the shape of the button
-	local tank = new("CanvasGroup", { Name = "Tank", Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 4), BackgroundColor3 = C.dark, BackgroundTransparency = 0.35, _corner = 35, Parent = surge.face, ZIndex = 2 })
+	local tank = new("CanvasGroup", { Name = "Tank", Size = UDim2.new(1, -8, 1, -8), Position = UDim2.fromOffset(4, 4), BackgroundColor3 = C.dark, BackgroundTransparency = 0.35, _corner = 35, Parent = button.face, ZIndex = 2 })
 	local fill = new("Frame", { Name = "Fill", AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromScale(1, 0), BackgroundColor3 = 0xFFFFFF, _gradient = { C.pink, C.yellow, rotation = 90 }, Parent = tank })
-	local bolt = Kit.title("⚡", 30, { Size = UDim2.new(1, 0, 0, 36), Position = UDim2.fromOffset(0, 12), Parent = surge.face, ZIndex = 3 })
-	local words = Kit.title("SURGE", 14, { Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 1, -28), Parent = surge.face, ZIndex = 3 })
+	local bolt = Kit.title("⚡", 30, { Size = UDim2.new(1, 0, 0, 36), Position = UDim2.fromOffset(0, 12), Parent = button.face, ZIndex = 3 })
+	local words = Kit.title("SURGE", 14, { Size = UDim2.new(1, 0, 0, 16), Position = UDim2.new(0, 0, 1, -28), Parent = button.face, ZIndex = 3 })
 	local pulsing: Tween? = nil
 	local function refresh()
 		local me = State.me
 		local left = State.left("surgeLeft")
 		local running = left > 0
 		local full = me.surge >= 100
-		local lasts = 25 + Perks.value(me.perks, "surge")
+		local lasts = Rules.SURGE_SECONDS + Perks.value(me.perks, "surge")
 		Kit.tween(fill, 0.25, { Size = UDim2.fromScale(1, if running then math.clamp(left / lasts, 0, 1) else me.surge / 100) })
 		words.Text = if running then `{math.ceil(left)}s` elseif full then "READY!" else `{math.floor(me.surge)}%`
 		bolt.Text = if running then "🔥" else "⚡"
 		if full and not pulsing then
-			pulsing = Kit.pulse(surge.root, 1, 1.13, 0.45)
+			pulsing = Kit.pulse(button.root, 1, 1.13, 0.45)
 		elseif not full and pulsing then
 			pulsing:Cancel()
 			pulsing = nil
-			local scale = surge.root:FindFirstChildOfClass("UIScale")
+			local scale = button.root:FindFirstChildOfClass("UIScale")
 			scale.Scale = 1
 		end
 	end
@@ -448,6 +448,7 @@ local function bottomRow()
 			local root = if character then character.PrimaryPart else nil
 			home.root.Visible = root ~= nil and (root.Position - Places.plot(State.plot).Position).Magnitude > 235
 			key.Visible = not State.touch
+			key.Text = if State.gamepad then "Y" else "B"
 			task.wait(0.5)
 		end
 	end)
@@ -469,6 +470,7 @@ function Hud.start()
 	for i, row in MENU do
 		menuButton(row, i).Parent = menu
 	end
+	Hud.menu = menu
 	local quest = questCard()
 	local chipList = chips()
 	eventBanner()
@@ -497,10 +499,8 @@ function Hud.start()
 		if input.KeyCode == Enum.KeyCode.B or (input.KeyCode == Enum.KeyCode.ButtonY and not Build.open) then
 			Windows.close()
 			Build.toggle()
-		elseif input.KeyCode == Enum.KeyCode.G and not Build.open and surgeButton then
-			if State.me.surge >= 100 and State.left("surgeLeft") <= 0 then
-				Net.send("surge")
-			end
+		elseif (input.KeyCode == Enum.KeyCode.G or input.KeyCode == Enum.KeyCode.ButtonX) and not Build.open and not Windows.current then
+			surge()
 		end
 	end)
 end

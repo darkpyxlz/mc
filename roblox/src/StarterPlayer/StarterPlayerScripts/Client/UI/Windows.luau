@@ -181,7 +181,8 @@ function Windows.start()
 	end)
 	UserInputService.InputBegan:Connect(function(input: InputObject)
 		if input.KeyCode == Enum.KeyCode.ButtonB and Windows.current then
-			Windows.close()
+			-- a moment later, so that nobody else thinks the button was meant for them
+			task.defer(Windows.close)
 		end
 	end)
 	-- numbers that tick (timers, progress) are refreshed twice a second

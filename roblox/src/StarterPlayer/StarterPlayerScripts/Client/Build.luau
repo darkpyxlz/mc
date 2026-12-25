@@ -1050,8 +1050,22 @@ local NUMBERS = {
 	Enum.KeyCode.Six, Enum.KeyCode.Seven, Enum.KeyCode.Eight, Enum.KeyCode.Nine,
 }
 Build.onNumber = nil :: ((number) -> ())? -- the interface knows what is in each slot
+Build.onStep = nil :: ((number) -> ())? -- the next or previous building
+Build.onKind = nil :: ((number) -> ())? -- the next or previous kind of buildings
+Build.covered = nil :: (() -> boolean)? -- is there a window in front?
+
+local function copyHere()
+	local entity = entityAt()
+	if entity then
+		Build.pipette(entity)
+	end
+	return entity ~= nil
+end
 
 local function keyDown(key: Enum.KeyCode)
+	if Build.covered and Build.covered() then
+		return
+	end
 	if key == Enum.KeyCode.R or key == Enum.KeyCode.ButtonX then
 		local entity = entityAt()
 		if Build.tool == "pick" and entity then
@@ -1075,13 +1089,8 @@ local function keyDown(key: Enum.KeyCode)
 	elseif key == Enum.KeyCode.C then
 		if next(Build.selected) then
 			Build.copy(Build.selected)
-		else
-			local entity = entityAt()
-			if entity then
-				Build.pipette(entity)
-			else
-				Build.setTool("area")
-			end
+		elseif not copyHere() then
+			Build.setTool("area")
 		end
 	elseif key == Enum.KeyCode.M then
 		local entity = entityAt()
@@ -1092,13 +1101,23 @@ local function keyDown(key: Enum.KeyCode)
 		end
 	elseif key == Enum.KeyCode.F then
 		Build.setTool("area")
-	elseif key == Enum.KeyCode.Z then
+	elseif key == Enum.KeyCode.Z or key == Enum.KeyCode.DPadLeft then
 		Build.undo()
+	elseif key == Enum.KeyCode.DPadRight then
+		copyHere()
+	elseif key == Enum.KeyCode.ButtonL1 or key == Enum.KeyCode.ButtonR1 then
+		if Build.onStep then
+			Build.onStep(if key == Enum.KeyCode.ButtonR1 then 1 else -1)
+		end
+	elseif key == Enum.KeyCode.ButtonL2 or key == Enum.KeyCode.ButtonR2 then
+		if Build.onKind then
+			Build.onKind(if key == Enum.KeyCode.ButtonR2 then 1 else -1)
+		end
 	elseif key == Enum.KeyCode.E or key == Enum.KeyCode.DPadUp then
 		Build.setLevel(Build.level + 1)
 	elseif key == Enum.KeyCode.Q or key == Enum.KeyCode.DPadDown then
 		Build.setLevel(Build.level - 1)
-	elseif key == Enum.KeyCode.T then
+	elseif key == Enum.KeyCode.T or key == Enum.KeyCode.ButtonR3 then
 		Build.toggleView()
 	else
 		local i = table.find(NUMBERS, key)

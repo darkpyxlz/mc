@@ -327,7 +327,8 @@ end
 
 -- Everything -----------------------------------------------------------------------------------------
 
--- options: seconds (how long to play the particles), gui (false = without the interface),
+-- options: seconds (how long to play the particles), gui (false = without the interface), signs (false = without
+-- floating texts),
 -- camera = { cframe, fov } to look from somewhere else
 function Dump.write(client, path, options)
 	options = options or {}
@@ -388,7 +389,7 @@ function Dump.write(client, path, options)
 			if cf and size then
 				table.insert(out.outlines, { box = { cframe(cf), size.X, size.Y, size.Z }, line = color(get(d, "Color3")), w = get(d, "LineThickness") })
 			end
-		elseif class == "BillboardGui" and get(d, "Enabled") ~= false then
+		elseif class == "BillboardGui" and get(d, "Enabled") ~= false and options.signs ~= false then
 			local on = d.props.Adornee or d.parent
 			local p = data(on)
 			local cf = if p.class.isA.Attachment then Engine.attachmentCFrame(on) elseif p.class.isA.BasePart then p.cf elseif p.class.isA.Model then on:GetPivot() else nil
