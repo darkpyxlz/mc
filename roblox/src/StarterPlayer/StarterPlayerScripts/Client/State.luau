@@ -1,0 +1,213 @@
+--!strict
+-- What the client knows: a copy of the player's own progress (State.me), every island in
+-- the server, and small helpers the windows share.
+
+local Players = game:GetService("Players")
+local Workspace = game:GetService("Workspace")
+
+local Economy = require("@game/ReplicatedStorage/Shared/Economy")
+local Events = require("@game/ReplicatedStorage/Shared/Events")
+local Factory = require("@game/ReplicatedStorage/Shared/Factory")
+local Perks = require("@game/ReplicatedStorage/Shared/Perks")
+local Planets = require("@game/ReplicatedStorage/Shared/Planets")
+local Quests = require("@game/ReplicatedStorage/Shared/Quests")
+local Research = require("@game/ReplicatedStorage/Shared/Research")
+local Rules = require("@game/ReplicatedStorage/Shared/Rules")
+
+export type Plot = { index: number, info: any, factory: Factory.Factory }
+
+local State = {}
+
+State.player = Players.LocalPlayer
+State.me = {} :: any
+State.plot = 0 -- number of my island
+State.plots = {} :: { [number]: Plot }
+State.event = false :: any -- { id, ends }
+State.party = { ends = 0, by = "" }
+State.boards = { earned = {}, launches = {}, cores = {} } :: { [string]: { any } }
+State.studio = false
+State.saving = true
+State.touch = false -- playing with fingers
+State.gamepad = false
+
+local listeners: { [string]: { (any) -> () } } = {}
+
+-- Runs f whenever one of these parts of State changes (names of fields in State.me, or
+-- "plot", "layout", "event", "party", "boards", "input").
+function State.on(keys: { string }, f: (any) -> ()): () -> ()
+	for _, key in keys do
+		listeners[key] = listeners[key] or {}
+		table.insert(listeners[key], f)
+	end
+	return function()
+		for _, key in keys do
+			local i = table.find(listeners[key], f)
+			if i then
+				table.remove(listeners[key], i)
+			end
+		end
+	end
+end
+
+-- Tells listeners once each, even when several of their keys changed together.
+function State.changed(keys: { string }, data: any?)
+	local called: { [any]: boolean } = {}
+	for _, key in keys do
+		for _, f in table.clone(listeners[key] or {}) do
+			if not called[f] then
+				called[f] = true
+				task.spawn(f, data)
+			end
+		end
+	end
+end
+
+function State.now(): number
+	return Workspace:GetServerTimeNow()
+end
+
+-- My own factory ----------------------------------------------------------------------
+
+function State.mine(): Plot?
+	return State.plots[State.plot]
+end
+
+-- Gives the local copy of my factory the same bonuses as the real one.
+function State.tune()
+	local plot = State.mine()
+	if not plot then
+		return
+	end
+	local me, factory = State.me, plot.factory
+	factory.speedMult = 1 + Perks.value(me.perks, "speed") / 100
+	factory.drillMult = (1 + Perks.value(me.perks, "drill") / 100) * (1 + Research.bonus(me.research, "drill"))
+	local event = if State.event then Events.byId[State.event.id] else nil
+	factory.powerMult = (1 + Perks.value(me.perks, "power") / 100) * (if event and event.power then event.power else 1)
+	factory.canUse = function(recipe: string): boolean
+		return Research.recipeOpen(State.me.research, recipe)
+	end
+	factory.takeStock = function(item: string, n: number): number
+		return math.min(n, State.me.stock[item] or 0)
+	end
+	factory:refresh()
+end
+
+-- Messages --------------------------------------------------------------------------------
+
+-- Reads an island description from the server into a plot.
+local function readPlot(index: number, info: any): Plot
+	local factory = Factory.new(info.planet, info.land)
+	local ids = string.split(info.ids, ",")
+	for i, row in Factory.decode(info.layout) do
+		factory:add(row.t, row.x, row.y, row.z, row.r, row.mk, row.recipe, row.item, row.ch, tonumber(ids[i]))
+	end
+	return { index = index, info = info, factory = factory }
+end
+
+function State.setPlot(index: number, info: any)
+	State.plots[index] = if info then readPlot(index, info) else nil :: any
+	if index == State.plot then
+		State.tune()
+	end
+	State.changed({ "plot" }, index)
+end
+
+-- Applies building changes. Returns the ids that need to be drawn again.
+function State.applyChanges(index: number, changes: { any }): { [number]: string }
+	local plot = State.plots[index]
+	local touched: { [number]: string } = {}
+	if not plot then
+		return touched
+	end
+	local factory = plot.factory
+	for _, change in changes do
+		local kind, value = change[1], change[2]
+		if kind == "add" then
+			if factory.byId[value.id] then
+				factory:remove(value.id)
+			end
+			factory:add(value.t, value.x, value.y, value.z, value.r, value.mk, value.recipe, value.item, value.ch, value.id)
+			touched[value.id] = "add"
+		elseif kind == "del" then
+			factory:remove(value)
+			touched[value] = "del"
+		elseif kind == "set" then
+			local entity = factory.byId[value.id]
+			if entity then
+				if entity.mk ~= value.mk then
+					factory:setMk(entity, value.mk)
+				end
+				if entity.recipe ~= value.recipe then
+					factory:setRecipe(entity, value.recipe)
+				end
+				if entity.item ~= value.item then
+					factory:setItem(entity, value.item)
+				end
+				if entity.ch ~= value.ch then
+					factory:setChannel(entity, value.ch)
+				end
+				touched[value.id] = "set"
+			end
+		elseif kind == "land" then
+			factory:setLand(value)
+			plot.info.land = value
+		elseif kind == "look" then
+			plot.info.look = value
+		elseif kind == "rocket" then
+			plot.info.done = value
+		end
+	end
+	return touched
+end
+
+function State.merge(changes: { [string]: any })
+	local keys = {}
+	for key, value in changes do
+		State.me[key] = value
+		table.insert(keys, key)
+	end
+	if changes.perks or changes.research then
+		State.tune()
+	end
+	State.changed(keys, changes)
+end
+
+-- Handy questions ----------------------------------------------------------------------------
+
+function State.planet(): Planets.Planet
+	return Planets.list[State.me.planet or 1]
+end
+
+function State.price(item: string): number
+	return Economy.itemPrice(item, State.me.planet, State.me.galaxy)
+end
+
+-- what everything is multiplied by when it is sold
+function State.mult(): number
+	local total = 1
+	for _, row in State.me.mults or {} do
+		total *= row[2]
+	end
+	return total
+end
+
+function State.cost(t: string, mk: number): number
+	return Rules.costOf(State.me, t, mk)
+end
+
+function State.quest(): (Quests.Quest?, number)
+	local index = State.me.quests[State.me.planet]
+	return Quests.planets[State.me.planet][index], index
+end
+
+-- how much of an item is on its way or stored
+function State.stock(item: string): number
+	return State.me.stock[item] or 0
+end
+
+function State.setting(name: string, default: any): any
+	local value = (State.me.settings or {})[name]
+	return if value == nil then default else value
+end
+
+return State
