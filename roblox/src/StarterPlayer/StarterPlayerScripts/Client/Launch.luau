@@ -65,6 +65,7 @@ local function showResult()
 	Kit.button({ text = "Continue", size = 25, color = C.green, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), Size = UDim2.fromOffset(290, 62), Parent = panel, on = function()
 		gui:Destroy()
 		Hud.setVisible(true)
+		Toasts.hold(false)
 		Windows.open("galaxy", "planets")
 	end })
 	local scale = new("UIScale", { Scale = 0.5, Parent = panel })
@@ -136,6 +137,7 @@ local function mine(info: any)
 	Windows.close()
 	Build.stop()
 	Hud.setVisible(false)
+	Toasts.hold(true)
 	local endBars = bars()
 	local camera = Workspace.CurrentCamera
 	local oldType, oldFov = camera.CameraType, camera.FieldOfView
@@ -187,6 +189,7 @@ local function mine(info: any)
 		showResult()
 	else
 		Hud.setVisible(true)
+		Toasts.hold(false)
 	end
 end
 

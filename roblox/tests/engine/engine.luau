@@ -2175,6 +2175,9 @@ METHODS.Sound = {
 		data(self).props.IsPlaying = true
 	end,
 }
+METHODS.ReplicatedFirst = {
+	RemoveDefaultLoadingScreen = function() end,
+}
 METHODS.ContentProvider = {
 	PreloadAsync = function()
 		task.wait(0.1)
@@ -2310,6 +2313,9 @@ function Engine.server(cloud, options)
 		scripts.Parent = own
 		table.insert(Engine.realms, client)
 		fire(realm.service("Players"), "PlayerAdded", player)
+		if o.client == nil and modules["src/ReplicatedFirst/Loading.client.luau"] then
+			task.spawn(client.load("src/ReplicatedFirst/Loading.client.luau", make("LocalScript", client)))
+		end
 		if o.client ~= false then
 			task.spawn(client.load(o.client or "src/StarterPlayer/StarterPlayerScripts/Client/Main.client.luau", make("LocalScript", client)))
 		end

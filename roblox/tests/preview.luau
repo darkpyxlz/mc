@@ -123,6 +123,33 @@ function scenes.phone()
 	end
 	Windows.close()
 end
+-- the launch, from the countdown to the prize
+function scenes.launch()
+	if process.args[5] then
+		ask("cheat", "demo")
+	else
+		ask("cheat", "research")
+	end
+	for _ = 1, 4 do
+		ask("cheat", "parts")
+	end
+	Engine.run(if process.args[5] then 20 else 2, 1 / 30)
+	client.require(CLIENT .. "UI/RocketPanel.luau").onLaunch()
+	local at = 0
+	for i, t in { 1.4, 4.2, 5.6, 7.4, 10.5, 17 } do
+		Engine.run(t - at, 1 / 30)
+		at = t
+		shoot(`launch{i}{suffix}`, nil, { seconds = 0.4 })
+	end
+end
+-- the loading screen while it moves
+function scenes.loading()
+	local late = server:join({ id = 9, name = "Eve", width = 1280, height = 720, client = "src/ReplicatedFirst/Loading.client.luau" })
+	Engine.run(1.2, 1 / 30)
+	late.localPlayer:SetAttribute("Loaded", 0.45)
+	Engine.run(0.6, 1 / 30)
+	Dump.write(late, `{folder}/loading.json`, {})
+end
 -- every building next to each other, with its name
 function scenes.models()
 	local Models = client.require(CLIENT .. "World/Models.luau")

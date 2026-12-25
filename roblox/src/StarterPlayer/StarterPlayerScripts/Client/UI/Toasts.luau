@@ -18,6 +18,21 @@ local layer: any = nil
 local stack: any = nil
 local showing: { { root: any, text: string, at: number } } = {}
 local order = 0
+local held = false
+
+-- No messages during the launch scene. The big ones are shown afterwards.
+function Toasts.hold(on: boolean)
+	held = on
+	if on then
+		for _, toast in showing do
+			toast.root.Visible = false
+		end
+		local big = layer:FindFirstChild("Big")
+		if big then
+			big.Visible = false
+		end
+	end
+end
 
 -- true when the player asked for fewer flashing lights
 function Toasts.calm(): boolean
@@ -26,6 +41,9 @@ end
 
 -- A line of text that goes away by itself.
 function Toasts.show(text: string, color: number?, icon: string?)
+	if held then
+		return
+	end
 	-- the same message twice only makes the first one stay longer
 	for _, toast in showing do
 		if toast.text == text then
@@ -171,6 +189,9 @@ function Toasts.big(big: Big)
 	busy = true
 	task.spawn(function()
 		while #queue > 0 do
+			while held do
+				task.wait(0.2)
+			end
 			play(table.remove(queue, 1) :: Big)
 			task.wait(0.1)
 		end
