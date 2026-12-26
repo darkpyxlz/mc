@@ -12,6 +12,7 @@ local Relics = require("./Relics")
 local Research = require("./Research")
 local Scouts = require("./Scouts")
 local Tasks = require("./Tasks")
+local Voyage = require("./Voyage")
 
 local Rules = {}
 
@@ -58,6 +59,26 @@ end
 function Rules.coreReward(p: any, seconds: number): number
 	local cores = Economy.coreReward(p.planet, p.launches[p.planet], p.galaxy, p.perks)
 	return math.floor(cores * Flights.cores(p, seconds) + 0.5)
+end
+
+-- How many finished tasks, bonuses and stops of the voyage wait to be collected.
+function Rules.waiting(p: any): number
+	local n = Voyage.reached(p.voyage.ly) - p.voyage.claimed
+	for _, state in { p.tasks, p.weekly } do
+		local open = 0
+		for _, task in state.list do
+			if not task.claimed then
+				open += 1
+				if task.got >= task.goal then
+					n += 1
+				end
+			end
+		end
+		if #state.list > 0 and open == 0 and not state.bonus then
+			n += 1
+		end
+	end
+	return n
 end
 
 -- Which buttons of the menu somebody has already met. New players start with only a few, and

@@ -21,8 +21,9 @@ local Quests = require("@game/ReplicatedStorage/Shared/Quests")
 local Recipes = require("@game/ReplicatedStorage/Shared/Recipes")
 local Relics = require("@game/ReplicatedStorage/Shared/Relics")
 local Research = require("@game/ReplicatedStorage/Shared/Research")
-local Rules = require("@game/ReplicatedStorage/Shared/Rules")
 local Rewards = require("@game/ReplicatedStorage/Shared/Rewards")
+local Rules = require("@game/ReplicatedStorage/Shared/Rules")
+local Scouts = require("@game/ReplicatedStorage/Shared/Scouts")
 local Explore = require("@game/ServerScriptService/Server/Explore")
 local Goals = require("@game/ServerScriptService/Server/Goals")
 
@@ -333,6 +334,9 @@ function Session.addXp(self: Session, n: number)
 		profile.level += 1
 		local flux = self:earnFlux(if profile.level % 5 == 0 then 25 else 5)
 		self:tell("level", { level = profile.level, flux = flux })
+		if profile.level == Scouts.LEVEL then
+			table.insert(self.changes, { "fleet", self:fleet() })
+		end
 	end
 	touch(self, "level")
 end
@@ -1279,6 +1283,7 @@ function Session.launch(self: Session): (boolean, any)
 	profile.coresEver += cores
 	profile.launches[planet] += 1
 	profile.stats.launches += 1
+	table.insert(self.changes, { "fleet", self:fleet() }) -- another scout may have joined
 	profile.rocket.launched = true
 	if profile.quests[planet] <= #Quests.planets[planet] then
 		-- the last quest is always the launch: pay for it and close the chain
@@ -1569,10 +1574,13 @@ function Session.collectScout(self: Session, ship: any): (boolean, any)
 	return ok, result
 end
 
--- Where the scout ships are, for the other players: { trip or "", back } for each ship
+-- Where the scout ships are, for everybody to see: { trip or "", back } for each ship that has
+-- joined this player
 function Session.fleet(self: Session): { { any } }
+	local profile = self.profile
 	local out = {}
-	for i, ship in self.profile.scouts do
+	for i = 1, if profile.level >= Scouts.LEVEL then Scouts.count(profile.stats.launches) else 0 do
+		local ship = profile.scouts[i]
 		out[i] = { if ship.back > 0 then ship.to else "", ship.back }
 	end
 	return out

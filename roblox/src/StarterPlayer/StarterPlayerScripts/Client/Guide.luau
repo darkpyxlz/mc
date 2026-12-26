@@ -66,6 +66,37 @@ local function name(item: string): string
 	return if found then found.name else item
 end
 
+-- More help with the first quests, for somebody who does not get on. Where the words depend on
+-- it: for fingers, for a mouse and for a controller.
+local TIPS: { string | { string } } = {
+	{ "Follow the arrow to the glowing rocks and tap them.", "Walk to the glowing rocks with W A S D, then click them.", "Walk to the glowing rocks, then press R2." },
+	{ "Tap BUILD, then Drill, then tap the iron rocks.", "Press B, click the Drill, then click the iron rocks.", "Press Y, choose the Drill, then press A on the iron rocks." },
+	{ "Pick the Belt and drag with your finger from the Drill to the Core.", "Pick the Belt, hold the mouse button and drag from the Drill to the Core.", "Pick the Belt, then hold A and move from the Drill to the Core." },
+	"Delete a piece of the belt, put a Smelter in the gap, and join its arrows to the belts.",
+	"Money is short? Break rocks by hand, that pays right away.",
+	"Copper ore is the orange patch. Build Drill, Belt, Smelter and Belt to the Core once more.",
+	"Open Research and choose Splitters. The ingots that reach the Core count by themselves.",
+	"Put the Splitter in the middle of a belt. It shares what comes in between its other sides.",
+}
+local PATIENCE = 25 -- seconds without getting on before a tip shows
+
+-- Watches the first quests and shows a tip when nothing happens for a while.
+local function watch()
+	local last, since = "", os.clock()
+	while State.me.stats.launches == 0 and State.me.quests[1] <= #TIPS do
+		local index = State.me.quests[1]
+		local now = `{index}/{State.me.questValue}`
+		if now ~= last then
+			last, since = now, os.clock()
+		end
+		local tip: any = TIPS[index]
+		local words = if type(tip) == "string" then tip elseif tip then tip[if State.touch then 1 elseif State.gamepad then 3 else 2] else nil
+		Hud.tip(if os.clock() - since > PATIENCE and State.setting("hints", true) then words else nil)
+		task.wait(1)
+	end
+	Hud.tip(nil)
+end
+
 -- What to point at: a place in the world, an object on the screen, and a word for it.
 function Guide.target(): (Vector3?, any, string?)
 	local quest = State.quest()
@@ -161,6 +192,8 @@ function Guide.start()
 	ringScale = Kit.new("UIScale", { Parent = ring })
 	label = Kit.title("👇", 40, { Size = UDim2.fromOffset(120, 60), AnchorPoint = Vector2.new(0.5, 1), Visible = false, Parent = layer })
 
+	task.spawn(watch)
+
 	local dressed: Model? = nil
 	local spot: Vector3?, button: any, word: string? = nil, nil, nil
 	local looked = 0
@@ -199,7 +232,7 @@ function Guide.start()
 			sign.Enabled = false
 		end
 
-	-- on the screen
+		-- on the screen
 		local shown = button ~= nil and button.AbsoluteSize.X > 0 and button.Visible
 		ring.Visible = shown
 		label.Visible = shown

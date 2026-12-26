@@ -62,7 +62,7 @@ local function build(body: any): (any?) -> ()
 		local head = Kit.card({ Name = "Head", Size = UDim2.new(1, 0, 0, 108), LayoutOrder = 1, Parent = detail })
 		Kit.item(id, { Size = UDim2.fromOffset(96, 96), Position = UDim2.fromOffset(6, 6), Parent = head })
 		Kit.title(item.name, 25, { Size = UDim2.new(1, -120, 0, 32), Position = UDim2.fromOffset(110, 14), TextXAlignment = LEFT, Parent = head })
-		Kit.title(`{Format.credits(State.price(id) * State.mult())} each`, 17, { Size = UDim2.new(1, -120, 0, 22), Position = UDim2.fromOffset(110, 46), TextXAlignment = LEFT, TextColor3 = 0x8CFFB8, Parent = head })
+		Kit.title(`{Format.credits(State.price(id) * State.mult())} each{if State.isGood(id) then "   📈 +50% today" else ""}`, 17, { Size = UDim2.new(1, -120, 0, 22), Position = UDim2.fromOffset(110, 46), TextXAlignment = LEFT, TextColor3 = 0x8CFFB8, Parent = head })
 		Kit.text(if item.fluid then "A fluid: it needs Pipes." elseif item.raw then "Dig it up with Drills." else "Made in machines.", 14, { Size = UDim2.new(1, -120, 0, 20), Position = UDim2.fromOffset(110, 70), TextXAlignment = LEFT, Parent = head })
 		local order = 1
 		local function heading(text: string)

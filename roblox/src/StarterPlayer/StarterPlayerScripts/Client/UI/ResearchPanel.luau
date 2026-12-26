@@ -65,7 +65,7 @@ local function build(body: any): (any?) -> ()
 		table.insert(rows, { tostring(i), ICONS[i], planet.name })
 	end
 	local show: (number) -> ()
-	local _, selectTab = Kit.tabs(body, rows, 126, function(id: string)
+	local selectTab = Kit.tabs(body, rows, 126, function(id: string)
 		show(tonumber(id) :: number)
 	end)
 

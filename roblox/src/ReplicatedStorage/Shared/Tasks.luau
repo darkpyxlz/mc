@@ -3,6 +3,9 @@
 -- already do (see Server/Goals.luau). Nothing is ever lost: rewards of finished tasks that
 -- were not collected are paid out when the day or the week ends.
 
+local Format = require("./Format")
+local Items = require("./Items")
+
 export type Kind = {
 	icon: string,
 	text: string, -- %s = how many
@@ -64,5 +67,18 @@ Tasks.dailyRewards = { { ly = 40, flux = 4, minutes = 2 }, { ly = 60, flux = 6, 
 Tasks.dailyBonus = { ly = 50, flux = 10, boost = 10 } :: any -- for all three
 Tasks.weeklyReward = { ly = 200, flux = 20 } :: any
 Tasks.weeklyBonus = { flux = 40, relic = "choir" } :: any
+
+-- What a task asks for, in words. task = { kind, goal, item }
+function Tasks.describe(task: any): string
+	local kind = Tasks.kinds[task.kind]
+	if task.goal == 1 and kind.one then
+		return kind.one
+	end
+	local what = if task.kind == "earn"
+		then Format.credits(task.goal)
+		elseif task.kind == "deliver" then `{Format.short(task.goal)} {Items.name(task.item)}`
+		else Format.short(task.goal)
+	return (string.gsub(kind.text, "%%s", what))
+end
 
 return Tasks

@@ -61,13 +61,13 @@ check("loading screen told", a.localPlayer:GetAttribute("Loaded") == 1, a.localP
 
 -- every window opens, every tab works, every button can be pressed
 local function useAll(client, label)
-	local names = { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "stats", "codex", "blueprints", "players", "settings", "help", "tools", "more", "offline" }
+	local names = { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "stats", "codex", "blueprints", "players", "settings", "help", "tools", "more", "today", "explore", "back" }
 	for _, name in names do
 		client.Windows.open(name)
 		Engine.run(1.6, 1 / 20)
 		problems(`{label}: opening {name}`)
 		local frame = client.find("Windows"):FindFirstChild(name, true)
-		check(`{label}: window {name}`, frame ~= nil and (frame.Visible or name == "offline"), "not visible")
+		check(`{label}: window {name}`, frame ~= nil and frame.Visible, "not visible")
 		local tabs = frame and frame:FindFirstChild("Tabs", true)
 		if tabs then
 			for _, tab in tabs:GetChildren() do

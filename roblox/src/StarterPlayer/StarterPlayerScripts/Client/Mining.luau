@@ -14,7 +14,9 @@ local Places = require("@game/ReplicatedStorage/Shared/Places")
 local Audio = require("./Audio")
 local Build = require("./Build")
 local Net = require("./Net")
+local Scene = require("./Scene")
 local State = require("./State")
+local Dock = require("./World/Dock")
 local Drops = require("./World/Drops")
 local Fx = require("./World/Fx")
 local ItemModels = require("./World/ItemModels")
@@ -136,7 +138,7 @@ local function rockAt(ray: Ray): Rock?
 	return nil
 end
 
--- does a ray point at the Core or the rocket?
+-- does a ray point at the Core, the rocket or a scout ship?
 local function landmark(ray: Ray): string?
 	local cf = Places.plot(State.plot)
 	local from = cf:PointToObjectSpace(ray.Origin)
@@ -158,6 +160,11 @@ local function landmark(ray: Ray): string?
 		return "core"
 	elseif near(0, Places.PAD_Z, 16, State.planet().rocket.height + 10) then
 		return "rocket"
+	end
+	for _, x in Dock.PADS do
+		if near(x, Dock.Z, 8, 9) then
+			return "explore"
+		end
 	end
 	return nil
 end
@@ -290,7 +297,7 @@ function Mining.start()
 	local finger: InputObject? = nil
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, taken: boolean)
-		if taken or Build.open then
+		if taken or Build.open or Scene.playing then
 			return
 		end
 		local kind = input.UserInputType
@@ -337,7 +344,7 @@ function Mining.start()
 	end)
 
 	RunService.RenderStepped:Connect(function()
-		if Build.open then
+		if Build.open or Scene.playing then
 			target = nil
 			showHover(nil)
 			return

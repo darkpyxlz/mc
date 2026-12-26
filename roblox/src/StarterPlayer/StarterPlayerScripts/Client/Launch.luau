@@ -2,17 +2,16 @@
 -- The big moment: the launch scene, and what comes after it.
 
 local GuiService = game:GetService("GuiService")
-local RunService = game:GetService("RunService")
-local Workspace = game:GetService("Workspace")
 
+local Flights = require("@game/ReplicatedStorage/Shared/Flights")
 local Format = require("@game/ReplicatedStorage/Shared/Format")
 local Places = require("@game/ReplicatedStorage/Shared/Places")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
+local Scouts = require("@game/ReplicatedStorage/Shared/Scouts")
 local Audio = require("./Audio")
-local Build = require("./Build")
 local Net = require("./Net")
+local Scene = require("./Scene")
 local State = require("./State")
-local Hud = require("./UI/Hud")
 local Kit = require("./UI/Kit")
 local RocketPanel = require("./UI/RocketPanel")
 local Toasts = require("./UI/Toasts")
@@ -28,9 +27,9 @@ local rgb = Parts.rgb
 
 local Launch = {}
 
-Launch.playing = false
-
-local result: any = nil -- answer of the server: { planet, cores, first, seconds, earned, newGalaxy }
+-- answer of the server: { planet, cores, first, seconds, earned, newGalaxy, flight, medal,
+-- record (the best time before this one, 0 = none), ly }
+local result: any = nil
 
 -- The window with what the launch earned.
 local function showResult()
@@ -42,12 +41,12 @@ local function showResult()
 	local layer = Kit.screen("LaunchResult", 45)
 	local gui = layer.Parent :: ScreenGui
 	new("Frame", { Name = "Shade", Size = UDim2.fromScale(1, 1), BackgroundColor3 = 0x04061A, BackgroundTransparency = 0.35, Active = true, Parent = layer })
-	local panel = Kit.panel({ Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(640, 480), Parent = layer })
-	new("TextLabel", { Text = "🚀", TextSize = 80, Size = UDim2.new(1, 0, 0, 96), Position = UDim2.fromOffset(0, 14), Parent = panel })
-	Kit.title(`{planet.rocket.name} launched!`, 38, { Size = UDim2.new(1, 0, 0, 46), Position = UDim2.fromOffset(0, 110), Parent = panel })
-	local cores = Kit.title("⭐ 0", 58, { Size = UDim2.new(1, 0, 0, 72), Position = UDim2.fromOffset(0, 160), TextColor3 = C.yellow, Parent = panel })
-	Kit.text("Star Cores to spend on perks that last forever", 16, { Size = UDim2.new(1, 0, 0, 22), Position = UDim2.fromOffset(0, 232), Parent = panel })
-	local facts = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -40, 0, 74), Position = UDim2.fromOffset(20, 268), _list = { "x", 12, "center", "center" }, Parent = panel })
+	local panel = Kit.panel({ Name = "Panel", AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.fromScale(0.5, 0.5), Size = UDim2.fromOffset(660, 494), Parent = layer })
+	new("TextLabel", { Text = "🚀", TextSize = 64, Size = UDim2.new(1, 0, 0, 74), Position = UDim2.fromOffset(0, 8), Parent = panel })
+	Kit.title(`{planet.rocket.name} launched!`, 36, { Size = UDim2.new(1, 0, 0, 42), Position = UDim2.fromOffset(0, 80), Parent = panel })
+	local cores = Kit.title("⭐ 0", 54, { Size = UDim2.new(1, 0, 0, 64), Position = UDim2.fromOffset(0, 122), TextColor3 = C.yellow, Parent = panel })
+	Kit.text("Star Cores to spend on perks that last forever", 15, { Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 186), Parent = panel })
+	local facts = new("Frame", { BackgroundTransparency = 1, Size = UDim2.new(1, -40, 0, 74), Position = UDim2.fromOffset(20, 212), _list = { "x", 12, "center", "center" }, Parent = panel })
 	local function fact(name: string, value: string)
 		Kit.card({ Size = UDim2.fromOffset(184, 70), Parent = facts }, {
 			Kit.text(name, 13, { Size = UDim2.new(1, 0, 0, 20), Position = UDim2.fromOffset(0, 9) }),
@@ -57,16 +56,38 @@ local function showResult()
 	fact("Time on this planet", Format.time(data.seconds))
 	fact("Credits earned", Format.credits(data.earned))
 	fact("Launches from here", tostring(State.me.launches[data.planet]))
+	-- what else this launch brought, most important first
+	local news = new("Frame", { Name = "News", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 120), Position = UDim2.fromOffset(0, 294), _list = { "y", 3, "center", "center" }, Parent = panel })
+	local lines = 0
+	local function tell(text: string, color: number)
+		lines += 1
+		if lines <= 4 then
+			Kit.title(text, 19, { Size = UDim2.new(1, 0, 0, 26), TextColor3 = color, LayoutOrder = lines, Parent = news })
+		end
+	end
 	local nextPlanet = Planets.list[data.planet + 1]
 	if data.newGalaxy then
-		Kit.title("🌀 The way to the next galaxy is open!", 21, { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 352), TextColor3 = C.pink, Parent = panel })
+		tell("🌀 The way to the next galaxy is open!", C.pink)
 	elseif data.first and nextPlanet then
-		Kit.title(`🪐 New planet: {nextPlanet.name}!`, 23, { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 352), TextColor3 = 0x8CFFB8, Parent = panel })
+		tell(`🪐 New planet: {nextPlanet.name}!`, 0x8CFFB8)
 	end
-	Kit.button({ text = "Continue", size = 25, color = C.green, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -20), Size = UDim2.fromOffset(290, 62), Parent = panel, on = function()
+	for _, ship in Scouts.ships do
+		if ship.launches == State.me.stats.launches then
+			tell(`🛸 {ship.name} joins your scouts!`, 0x9BD8FF)
+		end
+	end
+	if data.medal then
+		tell(`🎖️ Medal for {Flights.byId[data.flight].name} on {planet.name}!  💎 {Flights.MEDAL_FLUX}`, C.yellow)
+	end
+	if data.record > 0 and data.seconds < data.record then
+		tell(`⏱️ New best time! {Format.time(data.record - data.seconds)} faster than before`, C.cyan)
+	end
+	if data.ly > 0 then
+		tell(`💫 {data.ly} light-years for your voyage`, C.blue)
+	end
+	Kit.button({ text = "Continue", size = 25, color = C.green, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(290, 60), Parent = panel, on = function()
 		gui:Destroy()
-		Hud.setVisible(true)
-		Toasts.hold(false)
+		Scene.clear(false)
 		Windows.open("galaxy", "planets")
 	end })
 	if State.gamepad then
@@ -87,24 +108,6 @@ local function showResult()
 			task.wait(0.05)
 		end
 	end)
-end
-
--- Black bars at the top and bottom, like in the cinema.
-local function bars(): (() -> ())
-	local layer = Kit.screen("Cinema", 35)
-	local gui = layer.Parent :: ScreenGui
-	gui.ScreenInsets = Enum.ScreenInsets.None
-	local top = new("Frame", { Name = "Top", Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = 0x000000, Parent = layer })
-	local bottom = new("Frame", { Name = "Bottom", Size = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), BackgroundColor3 = 0x000000, Parent = layer })
-	Kit.tween(top, 0.6, { Size = UDim2.new(1, 0, 0, 62) })
-	Kit.tween(bottom, 0.6, { Size = UDim2.new(1, 0, 0, 62) })
-	return function()
-		Kit.tween(top, 0.5, { Size = UDim2.new(1, 0, 0, 0) })
-		Kit.tween(bottom, 0.5, { Size = UDim2.new(1, 0, 0, 0) })
-		task.delay(0.6, function()
-			gui:Destroy()
-		end)
-	end
 end
 
 -- Where the camera stands at each moment. h = how high the rocket is, t = seconds.
@@ -134,27 +137,18 @@ end
 
 local function mine(info: any)
 	local island = World.mine()
-	if not island or Launch.playing then
+	if not island or Scene.playing then
 		return
 	end
-	Launch.playing = true
-	Windows.close()
-	Build.stop()
-	Hud.setVisible(false)
-	Toasts.hold(true)
-	local endBars = bars()
-	local camera = Workspace.CurrentCamera
-	local oldType, oldFov = camera.CameraType, camera.FieldOfView
-	camera.CameraType = Enum.CameraType.Scriptable
+	Scene.clear(true)
+	local endBars = Kit.cinema(62)
 	Audio.music("launch")
 
 	local pad = Places.plot(State.plot) * CFrame.new(0, 0, Places.PAD_Z)
 	local tall = Planets.list[info.planet].rocket.height
 	local h, t = 0, 0
-	RunService:BindToRenderStep("LaunchCamera", Enum.RenderPriority.Camera.Value, function()
-		local cf, fov = shot(pad, tall, h, t)
-		camera.CFrame = cf
-		camera.FieldOfView = fov
+	local release = Scene.film(function(): (CFrame, number)
+		return shot(pad, tall, h, t)
 	end)
 	local counted = Rocket.COUNTDOWN + 1
 	local lifted = false
@@ -183,17 +177,13 @@ local function mine(info: any)
 	if not Toasts.calm() then
 		Look.flash(Color3.new(1, 1, 1), 0.7, 0.8)
 	end
-	RunService:UnbindFromRenderStep("LaunchCamera")
-	camera.CameraType = oldType
-	camera.FieldOfView = oldFov
+	release()
 	endBars()
-	Launch.playing = false
 	Audio.music(State.planet().id)
 	if result then
 		showResult()
 	else
-		Hud.setVisible(true)
-		Toasts.hold(false)
+		Scene.clear(false)
 	end
 end
 

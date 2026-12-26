@@ -266,6 +266,8 @@ local function howTo(item: Cosmetics.Cosmetic): string
 		return `🚀 {item.launches} launches`
 	elseif item.level then
 		return `Level {item.level}`
+	elseif item.voyage then
+		return "💫 Voyage"
 	end
 	return "Free"
 end
@@ -300,6 +302,8 @@ function pages.style(page: any, updates: Kit.Updates)
 						end
 					elseif item.pass or item.product then
 						Windows.open("shop", "passes")
+					elseif item.voyage then
+						Windows.open("today", "voyage")
 					end
 				end })
 				table.insert(updates, function()

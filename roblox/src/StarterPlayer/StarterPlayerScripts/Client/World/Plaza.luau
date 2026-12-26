@@ -1,16 +1,23 @@
 --!strict
--- The plaza in the middle of the world: a hologram of the galaxy and the leaderboards.
+-- The plaza in the middle of the world: the Nova with little planets around it, and the
+-- leaderboards. The Nova grows while everybody on the server charges it.
 
 local Format = require("@game/ReplicatedStorage/Shared/Format")
 local Places = require("@game/ReplicatedStorage/Shared/Places")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
 local State = require("../State")
+local Fx = require("./Fx")
 local Particles = require("./Particles")
 local Parts = require("./Parts")
 
 local rgb = Parts.rgb
 
 local Plaza = {}
+
+local SUN = CFrame.new(0, 26, 0)
+local sun: Part, glow: Part, light: PointLight, sparks: ParticleEmitter, gauge: TextLabel
+local size = 9 -- of the Nova in the picture, it follows the charge smoothly
+local flare = 0 -- how much bigger it is right after a burst
 
 local movers: { { part: BasePart, offset: CFrame, speed: number, tilt: CFrame } } = {}
 local center = CFrame.new(0, Places.HEIGHT, 0)
@@ -19,6 +26,7 @@ local BOARDS = {
 	{ kind = "earned", title = "RICHEST ENGINEERS", color = 0xFFC83D },
 	{ kind = "launches", title = "MOST LAUNCHES", color = 0xFF6A2B },
 	{ kind = "cores", title = "STAR CORES", color = 0xA88BFF },
+	{ kind = "nova", title = "NOVA HELPERS THIS WEEK", color = 0xFFE27A },
 }
 local lists: { [string]: Frame } = {}
 
@@ -131,29 +139,41 @@ function Plaza.start()
 		Parts.make(folder, "Ball", Vector3.one * 4, spot * CFrame.new(0, 16, 0), if i % 2 == 0 then cyan else pink, { material = "Neon" })
 	end
 
-	-- the galaxy hologram: five little planets around a sun
+	-- the Nova with five little planets around it
 	Parts.disc(folder, 26, 1.6, center * CFrame.new(0, 0.8, 0), rgb(0xEDF2FF), { solid = true })
 	Parts.disc(folder, 27, 0.6, center * CFrame.new(0, 0.7, 0), cyan, { material = "Neon" })
 	Parts.disc(folder, 18, 1.2, center * CFrame.new(0, 2, 0), rgb(0x141B36), { solid = true })
 	local cone = Parts.disc(folder, 14, 0.4, center * CFrame.new(0, 2.8, 0), cyan, { material = "Neon" })
 	Particles.emitter(cone, "spark", { Rate = 26, EmissionDirection = Enum.NormalId.Right, SpreadAngle = Vector2.new(30, 30), Speed = NumberRange.new(6, 14), Lifetime = NumberRange.new(1, 2), Color = Particles.colors(cyan, violet) })
-	local sun = Parts.make(folder, "Ball", Vector3.one * 9, center * CFrame.new(0, 26, 0), rgb(0xFFD27A), { material = "Neon" })
-	local light = Instance.new("PointLight")
+	sun = Parts.make(folder, "Ball", Vector3.one * size, center * SUN, rgb(0xFFD27A), { material = "Neon" })
+	light = Instance.new("PointLight")
 	light.Color = rgb(0xFFD27A)
 	light.Range = 60
 	light.Brightness = 3
 	light.Parent = sun
-	Parts.make(folder, "Ball", Vector3.one * 12, center * CFrame.new(0, 26, 0), rgb(0xFF8A3D), { material = "ForceField" })
+	glow = Parts.make(folder, "Ball", Vector3.one * 12, center * SUN, rgb(0xFF8A3D), { material = "ForceField" })
+	sparks = Particles.emitter(sun, "ember", { Rate = 40, SpreadAngle = Vector2.new(180, 180), Speed = NumberRange.new(6, 14), Size = Particles.numbers(1, 0.2) })
+	local sign = Instance.new("BillboardGui")
+	sign.Name = "Gauge"
+	sign.Size = UDim2.fromScale(34, 8)
+	sign.StudsOffsetWorldSpace = Vector3.new(0, 17, 0)
+	sign.LightInfluence = 0
+	sign.MaxDistance = 520
+	sign.Parent = sun
+	gauge = text(sign, "", UDim2.fromScale(1, 1), UDim2.fromScale(0, 0), rgb(0xFFE88A), Enum.TextXAlignment.Center, true)
+	local edge = Instance.new("UIStroke")
+	edge.Thickness = 3
+	edge.Color = rgb(0x4A1F00)
+	edge.Parent = gauge
 	for i, planet in Planets.list do
 		local far = 9 + i * 4.6
 		local tilt = CFrame.Angles(0.12 * (i % 3 - 1), 0, 0.1 * (i % 2 * 2 - 1))
 		-- the path as a thin dotted ring
 		for k = 1, 24 do
 			local a = k / 24 * math.pi * 2
-			Parts.make(folder, "Block", Vector3.new(0.2, 0.2, far * 0.16), center * CFrame.new(0, 26, 0) * tilt * CFrame.Angles(0, a, 0) * CFrame.new(far, 0, 0), rgb(planet.look.accent), { material = "Neon", transparency = 0.5 })
+			Parts.make(folder, "Block", Vector3.new(0.2, 0.2, far * 0.16), center * SUN * tilt * CFrame.Angles(0, a, 0) * CFrame.new(far, 0, 0), rgb(planet.look.accent), { material = "Neon", transparency = 0.5 })
 		end
-		local size = 2.4 + i * 0.5
-		local ball: BasePart = Parts.make(folder, "Ball", Vector3.one * size, center, rgb(planet.look.ground):Lerp(rgb(planet.look.accent), 0.4), { material = "Neon" })
+		local ball: BasePart = Parts.make(folder, "Ball", Vector3.one * (2.4 + i * 0.5), center, rgb(planet.look.ground):Lerp(rgb(planet.look.accent), 0.4), { material = "Neon" })
 		table.insert(movers, { part = ball, offset = CFrame.new(far, 0, 0), speed = 0.5 / i ^ 0.6, tilt = tilt })
 	end
 
@@ -166,10 +186,32 @@ function Plaza.start()
 	State.on({ "boards" }, refresh)
 end
 
-function Plaza.step(t: number)
+-- The Nova is full: a wave of light that can be seen from every island.
+function Plaza.burst()
+	flare = 1
+	local spot = (center * SUN).Position
+	local gold = rgb(0xFFE27A)
+	Fx.pillar(center.Position, gold, 46, 620, 2.6)
+	Fx.shockwave(spot, gold, 700, 2)
+	Fx.shockwave(center.Position + Vector3.new(0, 1, 0), rgb(0xFF8A3D), 420, 1.5)
+	Fx.burst(spot, gold, 120, 90, 2.4)
+	Fx.shake(0.8)
+end
+
+function Plaza.step(t: number, dt: number)
 	for _, m in movers do
-		m.part.CFrame = center * CFrame.new(0, 26, 0) * m.tilt * CFrame.Angles(0, t * m.speed, 0) * m.offset
+		m.part.CFrame = center * SUN * m.tilt * CFrame.Angles(0, t * m.speed, 0) * m.offset
 	end
+	local full = State.novaFull()
+	size += (9 + full * 8 - size) * math.min(1, dt * 2)
+	flare = math.max(0, flare - dt / 1.6)
+	-- it trembles when it is nearly full
+	local now = size + flare * 26 + math.sin(t * (2 + full * 9)) * (0.15 + full * 0.35)
+	sun.Size = Vector3.one * now
+	glow.Size = Vector3.one * (now * 1.25 + 1)
+	light.Brightness = 2 + full * 4 + flare * 8
+	sparks.Speed = NumberRange.new(5 + full * 8, 12 + full * 18)
+	gauge.Text = `NOVA {math.floor(full * 100)}%`
 end
 
 return Plaza

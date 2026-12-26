@@ -6,6 +6,7 @@ local GuiService = game:GetService("GuiService")
 local Cosmetics = require("@game/ReplicatedStorage/Shared/Cosmetics")
 local Format = require("@game/ReplicatedStorage/Shared/Format")
 local Relics = require("@game/ReplicatedStorage/Shared/Relics")
+local Voyage = require("@game/ReplicatedStorage/Shared/Voyage")
 local Audio = require("../Audio")
 local State = require("../State")
 local Kit = require("./Kit")
@@ -20,6 +21,7 @@ local stack: any = nil
 local showing: { { root: any, text: string, at: number } } = {}
 local order = 0
 local held = false
+local busy = false -- a big moment is on the screen
 
 -- No messages during the launch scene. The big ones are shown afterwards.
 function Toasts.hold(on: boolean)
@@ -33,6 +35,11 @@ function Toasts.hold(on: boolean)
 			big.Visible = false
 		end
 	end
+end
+
+-- true while a big moment is on the screen
+function Toasts.busy(): boolean
+	return busy
 end
 
 -- true when the player asked for fewer flashing lights
@@ -135,6 +142,39 @@ function Toasts.rewardChips(reward: any): { { any } }
 	return out
 end
 
+-- a reward that was paid, as one line of text
+function Toasts.line(reward: any): string
+	local words = {}
+	for _, chip in Toasts.rewardChips(reward) do
+		table.insert(words, chip[1])
+	end
+	return table.concat(words, "   ")
+end
+
+-- A reward that was not paid yet, as text: "💫 40   💎 4   💵 $1,200"
+function Toasts.words(reward: any, between: string?): string
+	local out = {}
+	if reward.ly then
+		table.insert(out, `💫 {reward.ly * Voyage.mult(State.day())}`)
+	end
+	if reward.minutes then
+		table.insert(out, `💵 {Format.credits(State.minutes(reward.minutes))}`)
+	end
+	if reward.flux then
+		table.insert(out, `💎 {reward.flux}`)
+	end
+	if reward.boost then
+		table.insert(out, `⚡ 2x {reward.boost} min`)
+	end
+	if reward.relic then
+		table.insert(out, "🏺 Relic")
+	end
+	if reward.cosmetic then
+		table.insert(out, "🎨 Look")
+	end
+	return table.concat(out, between or "   ")
+end
+
 function Toasts.chips(parent: any, reward: any, size: number?): any
 	local s = size or 18
 	local row = new("Frame", {
@@ -155,7 +195,6 @@ end
 
 type Big = { title: string, text: string, icon: string, color: number, reward: any?, sound: string?, seconds: number? }
 local queue: { Big } = {}
-local busy = false
 
 local function play(big: Big)
 	local tint = big.color
@@ -198,11 +237,31 @@ local function play(big: Big)
 	root:Destroy()
 end
 
+-- Celebrates a set of the museum when a relic in this reward completed it or gave it a star.
+function Toasts.sets(reward: any)
+	local list = table.clone(reward.relics or {})
+	if reward.relic then
+		table.insert(list, reward.relic)
+	end
+	for _, found in list do
+		if found.set then
+			local set = Relics.setById[found.set]
+			Toasts.big({
+				title = if found.stars == 1 then `{set.name} is complete!` else `{set.name}: {string.rep("⭐", found.stars)}`,
+				text = `{Relics.describe(set, found.stars)}, for ever`, icon = set.icon, color = set.color, sound = "cheer", seconds = 3,
+			})
+		end
+	end
+end
+
 function Toasts.big(big: Big)
 	if #queue > 5 then
 		return
 	end
 	table.insert(queue, big)
+	if big.reward then
+		Toasts.sets(big.reward)
+	end
 	if busy then
 		return
 	end
@@ -235,11 +294,15 @@ function Toasts.huge(text: string, color: number, seconds: number)
 	end)
 end
 
--- Flying coins or crystals from one place on the screen to another.
-function Toasts.burst(x: number, y: number)
+-- A small celebration at a button: confetti, a sound and what it paid.
+function Toasts.paid(at: any, reward: any, icon: string)
 	if not Toasts.calm() then
-		Kit.confetti(layer, x, y, 40)
+		local middle = at.AbsolutePosition + at.AbsoluteSize / 2 - layer.AbsolutePosition
+		Kit.confetti(layer, middle.X / Kit.scale, middle.Y / Kit.scale, 26)
 	end
+	Audio.play("reward")
+	Toasts.show(Toasts.line(reward), C.green, icon)
+	Toasts.sets(reward)
 end
 
 function Toasts.layer(): any

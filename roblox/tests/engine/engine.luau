@@ -1413,6 +1413,16 @@ local function newRealm(kind, server)
 		NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, ColorSequence = roblox.ColorSequence,
 		ColorSequenceKeypoint = roblox.ColorSequenceKeypoint, PhysicalProperties = roblox.PhysicalProperties,
 		BrickColor = roblox.BrickColor, TweenInfo = TweenInfo, Font = Font, RaycastParams = RaycastParams, Random = Random,
+		DateTime = {
+			fromUnixTimestamp = function(seconds)
+				return {
+					UnixTimestamp = seconds,
+					ToIsoDate = function()
+						return os.date("!%Y-%m-%dT%H:%M:%SZ", seconds)
+					end,
+				}
+			end,
+		},
 		typeof = typeofValue,
 		Instance = {
 			new = function(name, parent)
@@ -1717,6 +1727,9 @@ METHODS.Player = {
 	IsInGroupAsync = function(self, id)
 		task.wait(0.1)
 		return true
+	end,
+	GetJoinData = function(self)
+		return { ReferredByPlayerId = data(self).invitedBy or 0 }
 	end,
 	LoadCharacterAsync = function(self)
 		local realm = data(self).realm
@@ -2142,6 +2155,25 @@ METHODS.HttpService = {
 	GenerateGUID = function()
 		return `{math.random(1e9)}-{math.random(1e9)}`
 	end,
+	UrlEncode = function(_, text)
+		return (string.gsub(text, "[^%w%-_%.~]", function(c)
+			return string.format("%%%02X", string.byte(c))
+		end))
+	end,
+	GetSecret = function(self, name)
+		return { secret = data(self).realm.cloud.secrets[name] or error(`Can't find secret with given key`, 2) }
+	end,
+	-- cloud.web(request) answers
+	RequestAsync = function(self, request)
+		local cloud = data(self).realm.cloud
+		task.wait(0.1)
+		table.insert(cloud.requests, request)
+		local status, body = 200, {}
+		if cloud.web then
+			status, body = cloud.web(request)
+		end
+		return { Success = status < 300, StatusCode = status, Body = serde.encode("json", body), Headers = {} }
+	end,
 }
 
 -- things only clients use
@@ -2287,6 +2319,33 @@ METHODS.Sound = {
 METHODS.ReplicatedFirst = {
 	RemoveDefaultLoadingScreen = function() end,
 }
+METHODS.CaptureService = {
+	CaptureScreenshot = function(self, on)
+		local realm = data(self).realm
+		task.delay(0.05, function()
+			realm.pictures = (realm.pictures or 0) + 1
+			on(`rbxtemp://{realm.pictures}`)
+		end)
+	end,
+	PromptSaveCapturesToGallery = function(self, pictures, on)
+		assert(type(pictures) == "table" and #pictures > 0 and type(on) == "function", "wrong arguments")
+		table.insert(data(self).realm.prompts, { "gallery", #pictures })
+	end,
+}
+METHODS.ExperienceNotificationService = {
+	CanPromptOptInAsync = function(self)
+		task.wait(0.1)
+		return data(self).realm.optedIn ~= true
+	end,
+	PromptOptIn = function(self)
+		local realm = data(self).realm
+		table.insert(realm.prompts, { "notifications" })
+		realm.optedIn = true
+		task.defer(function()
+			fire(self, "OptInPromptClosed")
+		end)
+	end,
+}
 METHODS.ContentProvider = {
 	PreloadAsync = function()
 		task.wait(0.1)
@@ -2325,6 +2384,7 @@ Engine.realms = {}
 function Engine.cloud()
 	return {
 		stores = {}, topics = {}, badges = {}, passes = {}, friends = {}, names = {}, analytics = {},
+		secrets = {}, requests = {}, web = nil,
 		delay = 0.12, down = false, biggest = 0,
 	}
 end
@@ -2346,6 +2406,7 @@ function Engine.server(cloud, options)
 	local d = data(realm.game)
 	d.props.JobId = if realm.studio then "" else `job-{Engine.serverCount}`
 	d.props.PlaceId = options.placeId or 1
+	d.props.GameId = options.gameId or 0
 	d.props.PrivateServerId = ""
 	for _, name in { "Heartbeat", "Stepped", "PreRender", "RenderStepped", "PreSimulation", "PostSimulation" } do
 		signalOf(realm.service("RunService"), name)._instant = true
@@ -2367,12 +2428,13 @@ function Engine.server(cloud, options)
 		drain()
 	end
 
-	-- options: id, name, touch, width, height, client (false = no client scripts)
+	-- options: id, name, touch, width, height, client (false = no client scripts), invitedBy
 	function realm:join(o)
 		local player = make("Player", realm)
 		data(player).name = o.name
 		data(player).props.UserId = o.id
 		data(player).props.DisplayName = o.name
+		data(player).invitedBy = o.invitedBy
 		cloud.names[o.id] = o.name
 		local client = newRealm("client", realm)
 		client.map, client.back = {}, {}

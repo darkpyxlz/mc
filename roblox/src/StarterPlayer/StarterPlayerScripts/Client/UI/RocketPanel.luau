@@ -1,7 +1,7 @@
 --!strict
 -- The rocket: what every stage needs, and the big red button.
 
-local Economy = require("@game/ReplicatedStorage/Shared/Economy")
+local Flights = require("@game/ReplicatedStorage/Shared/Flights")
 local Format = require("@game/ReplicatedStorage/Shared/Format")
 local Items = require("@game/ReplicatedStorage/Shared/Items")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
@@ -18,9 +18,9 @@ local RocketPanel = {}
 RocketPanel.onLaunch = nil :: (() -> ())? -- set by Launch.luau
 
 local function build(body: any, window: any): (any?) -> ()
-	local top = Kit.card({ Name = "Top", Size = UDim2.new(1, 0, 0, 92), Parent = body })
-	local title = Kit.title("", 28, { Size = UDim2.new(1, -330, 0, 34), Position = UDim2.fromOffset(18, 12), TextXAlignment = Enum.TextXAlignment.Left, Parent = top })
-	local text = Kit.text("", 15, { Size = UDim2.new(1, -340, 0, 40), Position = UDim2.fromOffset(18, 46), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = top })
+	local top = Kit.card({ Name = "Top", Size = UDim2.new(1, 0, 0, 104), Parent = body })
+	local title = Kit.title("", 28, { Size = UDim2.new(1, -330, 0, 34), Position = UDim2.fromOffset(18, 9), TextXAlignment = Enum.TextXAlignment.Left, Parent = top })
+	local text = Kit.text("", 14, { Size = UDim2.new(1, -330, 0, 56), Position = UDim2.fromOffset(18, 44), TextXAlignment = Enum.TextXAlignment.Left, TextYAlignment = Enum.TextYAlignment.Top, Parent = top })
 	local launch = Kit.button({ AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -16, 0.5, 0), Size = UDim2.fromOffset(280, 66), size = 27, icon = "🚀", text = "LAUNCH", color = C.red, corner = 18, Parent = top, on = function(self)
 		local me = State.me
 		if me.rocket.launched then
@@ -33,7 +33,7 @@ local function build(body: any, window: any): (any?) -> ()
 	end })
 	local pulsing: Tween? = nil
 
-	local list = Kit.scroll({ Name = "Stages", Position = UDim2.fromOffset(0, 104), Size = UDim2.new(1, 0, 1, -104), _list = { "y", 9, "left", "top" }, _pad = { 2, 2, 10, 2 }, Parent = body })
+	local list = Kit.scroll({ Name = "Stages", Position = UDim2.fromOffset(0, 114), Size = UDim2.new(1, 0, 1, -114), _list = { "y", 9, "left", "top" }, _pad = { 2, 2, 10, 2 }, Parent = body })
 	local shown = ""
 	local stages: { any } = {}
 
@@ -67,7 +67,7 @@ local function build(body: any, window: any): (any?) -> ()
 	return function()
 		local me = State.me
 		local planet = State.planet()
-		local key = `{me.planet}/{me.galaxy}/{me.launches[me.planet]}/{me.perks.rocketeer or 0}`
+		local key = `{me.planet}/{me.galaxy}/{me.launches[me.planet]}/{me.perks.rocketeer or 0}/{me.flight}`
 		if key ~= shown and not me.rocket.launched then
 			shown = key
 			make()
@@ -84,8 +84,16 @@ local function build(body: any, window: any): (any?) -> ()
 			text.Text = "Research Rocketry to open the launch pad."
 			launch:set("RESEARCH", C.cyan, true)
 		else
-			local reward = Economy.coreReward(me.planet, me.launches[me.planet], me.galaxy, me.perks)
-			text.Text = `Deliver the parts to the Core. Launching earns ⭐ {reward} Star Cores` .. (if me.launches[me.planet] == 0 and me.planet < #Planets.list then ` and unlocks {Planets.list[me.planet + 1].name}.` else ".")
+			local seconds = me.runSeconds + State.since("runSeconds")
+			local reward = Rules.coreReward(me, seconds)
+			local flight = Flights.of(me)
+			local words = `Deliver the parts to the Core. Launching earns ⭐ {reward} Star Cores` .. (if me.launches[me.planet] == 0 and me.planet < #Planets.list then ` and unlocks {Planets.list[me.planet + 1].name}.` else ".")
+			if flight.record then
+				words ..= `\n{flight.icon} {flight.name}: {Format.time(seconds)}, to beat {Format.time(me.records[me.planet] or 0)}`
+			elseif flight.id ~= "classic" then
+				words ..= `\n{flight.icon} {flight.name}: {flight.good}`
+			end
+			text.Text = words
 			launch:set(if ready then "LAUNCH" else `{done} / {#planet.rocket.stages} stages`, C.red, ready)
 		end
 		if ready and not pulsing then
@@ -111,7 +119,7 @@ end
 function RocketPanel.start()
 	Windows.register({
 		name = "rocket", title = "Rocket", icon = "🚀", color = C.red, width = 860, height = 560,
-		keys = { "rocket", "planet", "research", "perks" }, build = build,
+		keys = { "rocket", "planet", "research", "perks", "flight" }, build = build,
 	})
 end
 

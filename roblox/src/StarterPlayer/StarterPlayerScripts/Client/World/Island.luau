@@ -13,9 +13,12 @@ local Planets = require("@game/ReplicatedStorage/Shared/Planets")
 local State = require("../State")
 local Aura = require("./Aura")
 local Core = require("./Core")
+local Dock = require("./Dock")
 local FactoryView = require("./FactoryView")
 local Flow = require("./Flow")
 local Fx = require("./Fx")
+local Gate = require("./Gate")
+local Museum = require("./Museum")
 local Particles = require("./Particles")
 local Parts = require("./Parts")
 local Rocket = require("./Rocket")
@@ -55,6 +58,9 @@ function Island.new(parent: Instance, plot: State.Plot, mine: boolean)
 		aura = nil :: Aura.Aura?,
 		core = Core.new(folder, cf, look.accent, look.accent2, if mine then 1 else 0),
 		rocket = Rocket.new(folder, cf, info.planet, info.done, info.launched, if mine then 1 else 0),
+		dock = Dock.new(folder, cf, info.fleet, look.accent, mine),
+		gate = Gate.new(folder, cf, info.name, info.loved, look.accent),
+		museum = Museum.new(folder, cf, info.museum, mine),
 		view = FactoryView.new(folder, cf, plot.factory, belt.color, belt.color2 or belt.color, look.accent, detail, mine),
 		flow = Flow.new(folder, cf, plot.factory),
 		surgeEnds = 0,
@@ -387,8 +393,10 @@ function Island.step(self: Island, dt: number, now: number, eye: Vector3)
 	self.flow:step(dt, close and self.detail > 0)
 	self:coverOre()
 	self.rocket:step(now)
+	self.dock:step(State.now())
 	if close then
 		self.core:step(dt, now)
+		self.museum:step(now)
 	end
 	if self.aura and away < 900 then
 		self.aura.step(dt, now)

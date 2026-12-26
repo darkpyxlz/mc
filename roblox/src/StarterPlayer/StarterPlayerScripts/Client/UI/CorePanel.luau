@@ -35,8 +35,12 @@ local function build(body: any): (any?) -> ()
 	local uplink = upgradeCard(left, 1, "📡", C.yellow, function()
 		Net.send("uplink")
 	end)
+	-- the last land level belongs to a pass
+	local function needsPass(): boolean
+		return Rules.nextLand(State.me, true) ~= nil and Rules.nextLand(State.me, State.me.passes.mega_island == true) == nil
+	end
 	local land = upgradeCard(left, 2, "🏝️", C.green, function()
-		if State.me.land == 5 and not State.me.passes.mega_island then
+		if needsPass() then
 			Windows.open("shop", "passes")
 		else
 			Net.send("land")
@@ -71,8 +75,8 @@ local function build(body: any): (any?) -> ()
 		return {
 			root = row,
 			update = function(data: any)
-				info.Text = `{Format.short(data.have)} stored   {Format.credits(data.price)} each{if data.want > 0 then `   ⏳ {Format.short(data.want)} wanted` else ""}`
-				info.TextColor3 = Kit.color(if data.want > 0 then C.yellow else C.sub)
+				info.Text = `{Format.short(data.have)} stored   {Format.credits(data.price)} each{if data.good then " today 📈" else ""}{if data.want > 0 then `   ⏳ {Format.short(data.want)} wanted` else ""}`
+				info.TextColor3 = Kit.color(if data.want > 0 then C.yellow elseif data.good then 0x8CFFB8 else C.sub)
 				for i, n in KEEP do
 					options[i]:set(nil, if data.keep == n then C.blue else C.card2)
 				end
@@ -95,14 +99,15 @@ local function build(body: any): (any?) -> ()
 
 		land.title.Text = "Island Size"
 		land.level.Text = `Level {me.land} of {#Grid.LAND}`
-		if me.land >= #Grid.LAND then
-			land.text.Text = "Your island is as big as it gets."
+		local nextLand, why = Rules.nextLand(me, true)
+		if not nextLand then
+			land.text.Text = `{why}.` .. (if me.land < #Grid.LAND then " It grows again after your next launch." else "")
 			land.button:set("MAX", C.grey, false)
 		else
 			local size = Grid.LAND[me.land + 1] * 2
 			local rich = me.land + 1
 			land.text.Text = `Grow to {size} x {size} tiles, with 8 new places to dig.` .. (if rich >= 4 then ` Rich ore: drills dig {rich - 2}x as fast there!` else "")
-			if me.land == 5 and not me.passes.mega_island then
+			if needsPass() then
 				land.button:set("🏝️ Mega Island", C.pink, true)
 			else
 				local cost = Economy.landCost(me.land + 1, me.planet, me.galaxy)
@@ -128,7 +133,7 @@ local function build(body: any): (any?) -> ()
 		empty.Visible = #ids == 0
 		local mult = State.mult()
 		Kit.keyed(list, rows, ids, makeRow, function(id: string): any
-			return { have = me.stock[id] or 0, keep = me.keep[id] or 0, want = wants[id] or 0, price = State.price(id) * mult }
+			return { have = me.stock[id] or 0, keep = me.keep[id] or 0, want = wants[id] or 0, price = State.price(id) * mult, good = State.isGood(id) }
 		end)
 	end
 end
@@ -136,7 +141,7 @@ end
 function CorePanel.start()
 	Windows.register({
 		name = "core", title = "The Core", icon = "📦", color = C.green, width = 960, height = 560,
-		keys = { "stock", "keep", "land", "uplink", "credits", "seen", "mults", "passes" }, build = build,
+		keys = { "stock", "keep", "land", "uplink", "credits", "seen", "mults", "passes", "flight" }, build = build,
 	})
 end
 

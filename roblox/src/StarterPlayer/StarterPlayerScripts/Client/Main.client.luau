@@ -8,14 +8,21 @@ local TextChatService = game:GetService("TextChatService")
 local UserInputService = game:GetService("UserInputService")
 local Workspace = game:GetService("Workspace")
 
+local Calendar = require("@game/ReplicatedStorage/Shared/Calendar")
 local Config = require("@game/ReplicatedStorage/Shared/Config")
 local Events = require("@game/ReplicatedStorage/Shared/Events")
+local Flights = require("@game/ReplicatedStorage/Shared/Flights")
 local Format = require("@game/ReplicatedStorage/Shared/Format")
 local Items = require("@game/ReplicatedStorage/Shared/Items")
 local Places = require("@game/ReplicatedStorage/Shared/Places")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
+local Relics = require("@game/ReplicatedStorage/Shared/Relics")
 local Research = require("@game/ReplicatedStorage/Shared/Research")
 local Rewards = require("@game/ReplicatedStorage/Shared/Rewards")
+local Rules = require("@game/ReplicatedStorage/Shared/Rules")
+local Scouts = require("@game/ReplicatedStorage/Shared/Scouts")
+local Tasks = require("@game/ReplicatedStorage/Shared/Tasks")
+local Voyage = require("@game/ReplicatedStorage/Shared/Voyage")
 local Audio = require("./Audio")
 local Build = require("./Build")
 local Guide = require("./Guide")
@@ -25,10 +32,12 @@ local Movement = require("./Movement")
 local Net = require("./Net")
 local Quality = require("./Quality")
 local State = require("./State")
+local Tour = require("./Tour")
 local BuildBar = require("./UI/BuildBar")
 local CodexPanel = require("./UI/CodexPanel")
 local ContractsPanel = require("./UI/ContractsPanel")
 local CorePanel = require("./UI/CorePanel")
+local ExplorePanel = require("./UI/ExplorePanel")
 local GalaxyPanel = require("./UI/GalaxyPanel")
 local Hud = require("./UI/Hud")
 local Inspect = require("./UI/Inspect")
@@ -40,11 +49,13 @@ local RewardsPanel = require("./UI/RewardsPanel")
 local RocketPanel = require("./UI/RocketPanel")
 local ShopPanel = require("./UI/ShopPanel")
 local StatsPanel = require("./UI/StatsPanel")
+local TodayPanel = require("./UI/TodayPanel")
 local Toasts = require("./UI/Toasts")
 local Windows = require("./UI/Windows")
 local Fx = require("./World/Fx")
 local Look = require("./World/Look")
 local Parts = require("./World/Parts")
+local Plaza = require("./World/Plaza")
 local World = require("./World/World")
 
 local player = Players.LocalPlayer
@@ -95,13 +106,21 @@ function notes.level(data: any)
 	else
 		Toasts.show(`Level {data.level}!  💎 +{data.flux}`, C.violet, "🆙")
 	end
-	if data.level == 5 then
+	if data.level == Tasks.LEVEL then
+		Toasts.big({ title = "Daily tasks", text = "Three new tasks every day, and a free voyage with 20 presents.", icon = "🎯", color = C.green })
+	elseif data.level == Rules.CONTRACT_LEVEL then
 		Toasts.big({ title = "Contracts", text = "The contract board is open. Deliver items for double pay!", icon = "📜", color = C.orange })
+	elseif data.level == Scouts.LEVEL then
+		Toasts.big({ title = `{Scouts.ships[1].name} has joined you!`, text = "A scout ship. It flies while you play, and while you sleep.", icon = "🛸", color = C.blue })
 	end
 end
 
 function notes.quest(data: any)
 	Toasts.big({ title = "Mission complete!", text = data.title, icon = "✅", color = C.green, reward = data.reward, sound = "reward", seconds = 1.7 })
+	if data.index == 3 and State.me.planet == 1 and State.me.stats.launches == 0 then
+		-- the first money is in: show what all of this is for
+		Tour.rocket()
+	end
 end
 
 function notes.contract(data: any)
@@ -142,10 +161,79 @@ end
 
 function notes.travel(data: any)
 	local planet = Planets.list[data.planet]
+	local flight = Flights.byId[data.flight]
 	Audio.music(planet.id)
 	Toasts.big({
 		title = `Welcome to {planet.name}`, text = planet.tagline, icon = "🪐", color = planet.look.accent, sound = "unlock", seconds = 3,
 	})
+	if flight and flight.id ~= "classic" then
+		Toasts.big({ title = flight.name, text = `{flight.good} {flight.bad}`, icon = flight.icon, color = flight.color, sound = "unlock", seconds = 3.2 })
+	end
+end
+
+function notes.task(data: any)
+	local done = (if data.weekly then State.me.weekly else State.me.tasks).list[data.i]
+	Toasts.show(`{if data.weekly then "Weekly task" else "Task"} done{if done then `: {Tasks.describe(done)}` else "!"}`, C.green, "🎯")
+	Audio.play("reward")
+end
+
+function notes.stop(data: any)
+	Toasts.show(`Voyage: you reached stop {data.stop}!`, Voyage.theme(State.me.voyage.number).color, "💫")
+	Audio.play("reward")
+end
+
+-- rewards of an old day or voyage that nobody had collected
+function notes.leftovers(data: any)
+	Toasts.big({
+		title = "Paid out for you", text = if data.count == 1 then "You had earned this and not collected it yet." else `{data.count} rewards you had earned and not collected yet.`,
+		icon = "📬", color = C.green, reward = data.reward, sound = "reward", seconds = 3,
+	})
+end
+
+function notes.relic(data: any)
+	local found = data.relic
+	if not found then
+		Toasts.show(`Your museum is complete, so here is some Flux.  {Toasts.line(data)}`, C.cyan, "🏛️")
+		return
+	end
+	local relic = Relics.byId[found.id]
+	local set = Relics.setById[relic.set]
+	Toasts.big({
+		title = `{relic.name}!`, text = if State.me.stats.relics <= 1 then "Your first relic! The museum is in the new Explore window." else `"{relic.text}"`,
+		icon = relic.icon, color = set.color, sound = "unlock", seconds = 2.8,
+	})
+	Toasts.sets(data)
+end
+
+function notes.scout_left(data: any)
+	local trip = Scouts.byId[data.trip]
+	Toasts.show(`{Scouts.ships[data.ship].name} is off to {trip.name}. Back in {Calendar.short(data.back - State.now())}`, trip.color, "🛸")
+	Audio.play("whoosh")
+end
+
+function notes.scout_home(data: any)
+	Toasts.show(`{Scouts.ships[data.ship].name} is back from {Scouts.byId[data.trip].name}! Unload it in Explore`, C.green, "🛸")
+	Audio.play("event")
+end
+
+function notes.loved(data: any)
+	Toasts.show(`{data.from} loves your factory!  {Toasts.line(data.reward)}`, C.pink, "💖")
+	Audio.play("levelup")
+end
+
+function notes.invited(data: any)
+	Toasts.big({ title = "Welcome aboard!", text = `A present, because {data.friend} invited you.`, icon = "💌", color = C.pink, reward = data.reward, sound = "reward", seconds = 3 })
+end
+
+function notes.inviter(data: any)
+	Toasts.big({
+		title = "Thank you!", text = if data.count == 1 then "Somebody you invited has joined the game." else `{data.count} people you invited have joined the game.`,
+		icon = "💌", color = C.pink, reward = data.reward, sound = "reward", seconds = 3,
+	})
+end
+
+function notes.nova(data: any)
+	Toasts.big({ title = "The Nova bursts!", text = `Everybody here gets 2x credits for {data.minutes} minutes`, icon = "☀️", color = C.yellow, reward = data.reward, sound = "cheer", seconds = 2.8 })
 end
 
 function notes.rebuilt()
@@ -184,6 +272,16 @@ local function listen()
 		State.changed({ "party" })
 		if party.ends > State.now() and party.by ~= "" then
 			Toasts.big({ title = "Server Party!", text = `{party.by} gives everyone 2x credits`, icon = "🎉", color = C.orange, sound = "cheer" })
+		end
+	end)
+	Net.on("nova", function(nova: any)
+		State.nova = nova
+		State.changed({ "nova" })
+	end)
+	Net.on("burst", function(data: any)
+		Plaza.burst()
+		if #data.names > 0 then
+			chat(`☀️ The Nova burst! Brightest helpers: {table.concat(data.names, ", ")}`, 0xFFD84A)
 		end
 	end)
 	Net.on("boards", function(rows: any)
@@ -250,6 +348,7 @@ local function start()
 	State.plot = hello.plot
 	State.event = hello.event
 	State.party = hello.party
+	State.nova = hello.nova
 	State.boards = hello.boards
 	State.studio = hello.studio
 	State.saving = hello.saving
@@ -279,6 +378,8 @@ local function start()
 	GalaxyPanel.start()
 	StatsPanel.start()
 	CodexPanel.start()
+	TodayPanel.start()
+	ExplorePanel.start()
 	Menus.start()
 	Build.init()
 	Mining.onOpen = function(what: any)
@@ -302,17 +403,23 @@ local function start()
 	-- the first seconds in the game
 	task.wait(1.2)
 	local me = State.me
-	if me.offline then
-		Windows.open("offline")
-	elseif me.stats.placed == 0 and me.stats.launches == 0 then
+	if me.stats.placed == 0 and me.stats.launches == 0 then
 		Toasts.big({
 			title = "Welcome, Engineer!", text = "Build a factory. Launch a rocket. Reach the stars.", icon = "🚀", color = C.violet, sound = "unlock", seconds = 3,
 		})
-	elseif me.dailyReady then
-		Windows.open("rewards", "daily")
+	elseif Menus.waiting() then
+		Windows.open("back")
 	end
 	if not State.saving then
 		Toasts.show("Saving is off here. Turn on API access in Game Settings to test it.", C.orange, "💾")
+	end
+
+	-- a kind word after a long time: the factory does not need anybody to watch it
+	local hours = 0
+	while true do
+		task.wait(2 * 3600)
+		hours += 2
+		Toasts.big({ title = "Time for a break?", text = `You have been building for {hours} hours. Your factory earns while you are away.`, icon = "🌙", color = C.cyan, seconds = 4 })
 	end
 end
 

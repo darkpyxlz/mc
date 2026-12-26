@@ -200,6 +200,12 @@ function World.start()
 				end
 			elseif kind == "surge" then
 				island:surge(change[2])
+			elseif kind == "museum" then
+				island.museum:set(change[2])
+			elseif kind == "fleet" then
+				island.dock:set(change[2])
+			elseif kind == "loved" then
+				island.gate:love(change[2])
 			end
 		end
 		if next(touched) then
@@ -245,7 +251,7 @@ function World.start()
 		for _, island in islands do
 			island:step(dt, now, eye)
 		end
-		Plaza.step(now)
+		Plaza.step(now, dt)
 		Drops.step(now)
 	end)
 end

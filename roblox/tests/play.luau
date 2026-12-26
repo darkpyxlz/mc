@@ -111,6 +111,20 @@ if Windows.current then
 end
 check("nothing is open", Windows.current == nil, Windows.current)
 check("the first quest", quest() == "v1", quest())
+local function menu()
+	local names = {}
+	for _, inst in Hud.menu:GetChildren() do
+		if inst:IsA("TextButton") and inst.Visible then
+			table.insert(names, inst.Name)
+		end
+	end
+	table.sort(names)
+	return table.concat(names, " ")
+end
+check("one button in the menu at the start", menu() == "more", menu())
+check("no tip yet", find("Tip") == nil, "there is one")
+Engine.run(26, 1 / 10)
+check("a tip for somebody who waits", find("Tip") and #find("Tip").Words.Text > 20, "none")
 
 -- mining by hand: hold on the iron in front
 hand.walkView()
@@ -126,6 +140,7 @@ end
 hand.wait(2.5)
 check("rocks were mined", State.me.stats.mined >= 6, State.me.stats.mined)
 check("the first quest is done", quest() == "v2", quest())
+check("the tip is gone", find("Tip") == nil, "still there")
 check("credits for ore", State.me.credits > 200, State.me.credits)
 
 -- a drill
@@ -187,6 +202,30 @@ end
 -- looking at a machine
 hand.press(find("done", find("Tools")), "done")
 check("build mode closes", not Build.open, "open")
+
+-- the first quiet moment after the third quest: a flight to the rocket, which a tap ends
+local Scene = get("Scene")
+for _ = 1, 20 do
+	if Scene.playing then
+		break
+	end
+	hand.wait(0.5)
+end
+check("the flight to the rocket begins", Scene.playing and not Hud.visible(), "it never did")
+hand.wait(2.6)
+local pad3 = (client.require("src/ReplicatedStorage/Shared/Places.luau").plot(State.plot) * Engine.CFrame.new(0, 20, -186)).Position
+local toRocket = pad3 - client.camera.CFrame.Position
+check("the camera looks at the rocket", toRocket.Magnitude < 130 and toRocket.Unit:Dot(client.camera.CFrame.LookVector) > 0.95, toRocket.Magnitude)
+if pad then
+	hand.pad("ButtonA")
+else
+	hand.tap(400, 200)
+end
+hand.wait(0.4)
+check("a tap ends the flight", not Scene.playing and Hud.visible() and Windows.current == nil, Windows.current)
+check("and I am where I was", client.camera.CameraType == Engine.Enum.CameraType.Custom, client.camera.CameraType)
+hand.walkView()
+
 hand.press(Hud.buttons.build, "build")
 hand.wait(0.6)
 hand.tapCell(smelter.x, smelter.z)
@@ -258,6 +297,15 @@ else
 	check("done closes build mode", not Build.open, "open")
 end
 
+-- the other buttons of the menu come in while the player gets on
+check("the first relic opened Explore", State.me.stats.relics == 1 and Hud.buttons.explore.Visible, `{State.me.stats.mined} rocks, {State.me.stats.relics} relics`)
+check("some buttons are still missing", not Hud.buttons.contracts.Visible and not Hud.buttons.galaxy.Visible, menu())
+cheat("level")
+cheat("level")
+hand.wait(16) -- the big messages
+check("new buttons come in", Hud.buttons.core.Visible and Hud.buttons.contracts.Visible, `{menu()} at level {State.me.level}`)
+check("with a sign", find("New", Hud.buttons.contracts) ~= nil, "none")
+
 -- research through the window
 hand.walkView()
 hand.press(Hud.buttons.research, "research")
@@ -269,10 +317,11 @@ check("research started", State.me.project and State.me.project.id == "logistics
 hand.press(find("Close", find("Windows")), "close")
 
 -- all windows by their buttons
-for _, name in { "shop", "rewards", "contracts", "core", "rocket", "galaxy", "more" } do
+for _, name in { "today", "explore", "shop", "rewards", "contracts", "core", "rocket", "more" } do
 	hand.press(Hud.buttons[name], name)
 	hand.wait(0.5)
 	check(`{name} opens`, Windows.current == name, Windows.current)
+	check(`{name} is not new any more`, find("New", Hud.buttons[name]) == nil, "still a sign")
 	hand.press(find("Close", find("Windows")), `close {name}`)
 	check(`{name} closes`, Windows.current == nil, Windows.current)
 end
@@ -301,11 +350,19 @@ check("the result is shown", go ~= nil, "missing")
 hand.press(go, "continue")
 hand.wait(1.5)
 check("the galaxy map opens", Windows.current == "galaxy", Windows.current)
+check("and has a button now", Hud.buttons.galaxy.Visible, menu())
 check("the interface is back", Hud.visible(), "hidden")
 check("the camera is mine again", client.camera.CameraType == Engine.Enum.CameraType.Custom, client.camera.CameraType)
 hand.press(buttonWith("FLY!", find("Windows")), "fly")
+hand.wait(0.6)
+-- a flight plan for the next planet
+local plans = find("Plans", find("Windows"))
+check("flight plans to choose from", plans ~= nil and find("trade", plans) ~= nil and find("race", plans) ~= nil, "none")
+hand.press(find("trade", plans), "a flight plan")
+hand.press(find("Fly", plans), "fly with it")
 hand.wait(6)
 check("on the second planet", State.me.planet == 2, State.me.planet)
+check("with the flight plan", State.me.flight == "trade", State.me.flight)
 check("the island is empty", #factory().list == 0, #factory().list)
 check("a new quest line", string.sub(quest(), 1, 1) == "c", quest())
 check("a new sky", client.service("Lighting").ClockTime ~= 14.2, client.service("Lighting").ClockTime)

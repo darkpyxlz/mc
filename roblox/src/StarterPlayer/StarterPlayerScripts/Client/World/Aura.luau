@@ -103,6 +103,89 @@ function styles.blackhole(folder, cf, color, color2)
 	end
 end
 
+-- comets chasing each other around the island
+function styles.comets(folder, cf, color, color2)
+	local TAIL = 7
+	local parts: { BasePart } = {}
+	local comets = {}
+	for i = 1, 5 do
+		table.insert(comets, {
+			tilt = CFrame.Angles((i % 3 - 1) * 0.16, 0, (i % 2 - 0.5) * 0.3), radius = 176 + i % 3 * 16, height = 40 + i * 11, start = i * 1.7, speed = 0.42 - i * 0.03,
+		})
+		for k = 1, TAIL do
+			table.insert(parts, Parts.make(folder, "Ball", Vector3.one * (6.4 - k * 0.72), cf, if k == 1 then color2 else color, { material = "Neon", transparency = (k - 1) * 0.12 }))
+		end
+	end
+	return function(_: number, t: number)
+		local cfs: { CFrame } = {}
+		for _, comet in comets do
+			for k = 1, TAIL do
+				local a = comet.start + t * comet.speed - (k - 1) * 0.026
+				table.insert(cfs, cf * CFrame.new(0, comet.height, 0) * comet.tilt * CFrame.new(math.cos(a) * comet.radius, 0, -math.sin(a) * comet.radius))
+			end
+		end
+		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+-- fire bowls around the island, and embers in the air
+function styles.embers(folder, cf, color, color2)
+	for i = 1, 8 do
+		local spot = cf * CFrame.Angles(0, (i - 0.5) / 8 * math.pi * 2, 0) * CFrame.new(158, -6, 0)
+		Parts.disc(folder, 9, 3, spot, rgb(0x2A2F45))
+		Parts.disc(folder, 11, 1, spot * CFrame.new(0, 1.6, 0), rgb(0x55648A))
+		local coals = Parts.disc(folder, 9, 1, spot * CFrame.new(0, 1.9, 0), color, { material = "Neon" })
+		Particles.emitter(coals, "flame", {
+			EmissionDirection = Enum.NormalId.Right, Rate = 14, Speed = NumberRange.new(10, 16), Size = Particles.numbers(6, 1.4), Lifetime = NumberRange.new(0.6, 1.1),
+			Color = Particles.colors(color2, color),
+		})
+	end
+	local cloud = Parts.make(folder, "Block", Vector3.new(250, 4, 250), cf * CFrame.new(0, 3, 0), color, { transparency = 1 })
+	Particles.emitter(cloud, "ember", {
+		Rate = 55, Lifetime = NumberRange.new(4, 7), Speed = NumberRange.new(5, 11), Size = Particles.numbers(0.9, 0.7, 0), Drag = 0.2, SpreadAngle = Vector2.new(20, 20),
+		Color = Particles.colors(color2, color), Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+	})
+	return function() end
+end
+
+-- big crystals that turn slowly in the air
+function styles.crystals(folder, cf, color, color2)
+	local parts: { BasePart } = {}
+	local places: { { cf: CFrame, phase: number, spin: number } } = {}
+	for i = 1, 14 do
+		local a = i / 14 * math.pi * 2
+		local tall = 16 + i % 4 * 5
+		local spot = cf * CFrame.Angles(0, a, 0) * CFrame.new(166 + i % 3 * 12, 14 + i % 5 * 9, 0)
+		local tint = if i % 2 == 0 then color else color2
+		-- two blocks standing on their corners make one crystal with a bright heart
+		for k = 0, 1 do
+			local w = if k == 0 then tall * 0.34 else tall * 0.2
+			table.insert(parts, Parts.make(folder, "Block", Vector3.new(w, tall * (1 - k * 0.3), w), spot, tint, { material = if k == 0 then "Glass" else "Neon", transparency = if k == 0 then 0.35 else 0 }))
+			table.insert(places, { cf = spot * CFrame.Angles(0.18, 0, 0.14), phase = i, spin = if i % 2 == 0 then 0.3 else -0.24 })
+		end
+	end
+	return function(_: number, t: number)
+		local cfs: { CFrame } = {}
+		for i, place in places do
+			cfs[i] = place.cf * CFrame.new(0, math.sin(t * 0.6 + place.phase) * 3, 0) * CFrame.Angles(0, t * place.spin, 0)
+		end
+		workspace:BulkMoveTo(parts, cfs, Enum.BulkMoveMode.FireCFrameChanged)
+	end
+end
+
+-- petals drifting down over the whole island
+function styles.petals(folder, cf, color, color2)
+	local sky = Parts.make(folder, "Block", Vector3.new(270, 6, 270), cf * CFrame.new(0, 74, 0), color, { transparency = 1 })
+	for i, tint in { color, Color3.new(1, 1, 1):Lerp(color, 0.35), color2 } do
+		Particles.emitter(sky, "spark", {
+			Texture = Particles.DOT, Rate = if i == 3 then 10 else 26, Lifetime = NumberRange.new(9, 13), Speed = NumberRange.new(5, 8), EmissionDirection = Enum.NormalId.Bottom,
+			SpreadAngle = Vector2.new(12, 12), Size = Particles.numbers(0, 1.5, 1.5, 0), Color = Particles.colors(tint), LightEmission = 0.4, Squash = Particles.numbers(0.8, -0.8, 0.8),
+			RotSpeed = NumberRange.new(-90, 90), Acceleration = Vector3.new(0.5, 0, 0.3), Shape = Enum.ParticleEmitterShape.Box, ShapeStyle = Enum.ParticleEmitterShapeStyle.Volume,
+		})
+	end
+	return function() end
+end
+
 -- Returns nil for "none".
 function Aura.new(parent: Instance, cf: CFrame, style: string, color: number, color2: number): Aura?
 	local make = styles[style]

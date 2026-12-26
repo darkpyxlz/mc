@@ -11,9 +11,11 @@ local Events = require("@game/ReplicatedStorage/Shared/Events")
 local Factory = require("@game/ReplicatedStorage/Shared/Factory")
 local Market = require("@game/ReplicatedStorage/Shared/Market")
 local Nova = require("@game/ReplicatedStorage/Shared/Nova")
+local Places = require("@game/ReplicatedStorage/Shared/Places")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
 local Quests = require("@game/ReplicatedStorage/Shared/Quests")
 local Research = require("@game/ReplicatedStorage/Shared/Research")
+local Rewards = require("@game/ReplicatedStorage/Shared/Rewards")
 local Rules = require("@game/ReplicatedStorage/Shared/Rules")
 local Scouts = require("@game/ReplicatedStorage/Shared/Scouts")
 
@@ -260,6 +262,23 @@ function State.shipsHome(): number
 		end
 	end
 	return n
+end
+
+-- how full the Nova is, from 0 to 1
+function State.novaFull(): number
+	return math.clamp(State.nova.charge / State.nova.goal, 0, 1)
+end
+
+-- The island of somebody else that is close to this place and can still get a heart today.
+function State.visiting(spot: Vector3): number?
+	for index, plot in State.plots do
+		if index ~= State.plot and (Places.plot(index).Position - spot).Magnitude < Places.ISLAND_HALF * 1.6 then
+			local given = State.me.given
+			local able = given.day ~= State.day() or #given.ids < Rewards.HEARTS_A_DAY and not table.find(given.ids, plot.info.id)
+			return if able then index else nil
+		end
+	end
+	return nil
 end
 
 -- how much of an item is on its way or stored

@@ -15,19 +15,8 @@ local new = Kit.new
 local RewardsPanel = {}
 
 -- what a reward from the lists looks like as text
-local function lines(reward: { [string]: number }): string
-	local out = {}
-	if reward.flux then
-		table.insert(out, `💎 {reward.flux}`)
-	end
-	if reward.boost then
-		table.insert(out, `⚡ 2x {reward.boost} min`)
-	end
-	if reward.minutes then
-		-- the server pays at least a little, even without an income yet
-		table.insert(out, if State.me.rate > 1 then `💵 {Format.credits(State.me.rate * 60 * reward.minutes)}` else "💵 Credits")
-	end
-	return table.concat(out, "\n")
+local function lines(reward: any): string
+	return Toasts.words(reward, "\n")
 end
 
 local function celebrate(title: string, icon: string): (any) -> ()

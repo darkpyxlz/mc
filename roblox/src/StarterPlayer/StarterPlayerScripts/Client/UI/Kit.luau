@@ -450,10 +450,23 @@ function Kit.bar(options: { [string]: any }): Bar
 	return self
 end
 
+-- A red dot with a number: things that wait to be collected. Returns set(n).
+function Kit.badge(parent: any): (number) -> ()
+	local label = Kit.title("", 14, { Size = UDim2.fromScale(1, 1), ZIndex = 6 })
+	local root = new("Frame", {
+		Name = "Badge", Size = UDim2.fromOffset(22, 22), AnchorPoint = Vector2.new(0.5, 0.5), Position = UDim2.new(1, -5, 0, 5), BackgroundColor3 = C.red,
+		_corner = 11, _stroke = { 0xFFFFFF, 2 }, Visible = false, ZIndex = 5, Parent = parent,
+	}, { label })
+	return function(n: number)
+		root.Visible = n > 0
+		label.Text = if n > 9 then "9+" elseif n > 0 then tostring(n) else ""
+	end
+end
+
 -- Controls -------------------------------------------------------------------------------------------------
 
--- A row of tabs. rows = { { id, icon, text } }. Returns the row and select(id).
-function Kit.tabs(parent: any, rows: { { any } }, width: number, on: (string) -> ()): (any, (string) -> ())
+-- A row of tabs. rows = { { id, icon, text } }. Returns select(id) and the buttons.
+function Kit.tabs(parent: any, rows: { { any } }, width: number, on: (string) -> ()): ((string) -> (), { [string]: Button })
 	local row = new("Frame", {
 		Name = "Tabs", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 42), _list = { "x", 8, "left", "center" }, Parent = parent,
 	})
@@ -472,15 +485,16 @@ function Kit.tabs(parent: any, rows: { { any } }, width: number, on: (string) ->
 			end,
 		})
 	end
-	return row, select
+	return select, buttons
 end
 
 export type Updates = { () -> () }
 export type Pages = { [string]: (any, Updates) -> () }
 
 -- Fills a window with tabs. pages[id](page, updates) builds a page and adds functions that
--- keep it fresh. first() names the tab to start with. Returns the window's refresh function.
-function Kit.tabbed(body: any, rows: { { any } }, width: number, pages: Pages, first: () -> string): (any?) -> ()
+-- keep it fresh. first() names the tab to start with. counts(id) = how many things wait on a
+-- tab, for a red dot. Returns the window's refresh function.
+function Kit.tabbed(body: any, rows: { { any } }, width: number, pages: Pages, first: () -> string, counts: ((string) -> number)?): (any?) -> ()
 	local page = new("Frame", { Name = "Page", BackgroundTransparency = 1, Position = UDim2.fromOffset(0, 50), Size = UDim2.new(1, 0, 1, -50), Parent = body })
 	local updates: Updates = {}
 	local current: string? = nil
@@ -491,12 +505,18 @@ function Kit.tabbed(body: any, rows: { { any } }, width: number, pages: Pages, f
 		updates = {}
 		pages[id](page, updates)
 	end
-	local _, select = Kit.tabs(body, rows, width, function(id: string)
+	local select, buttons = Kit.tabs(body, rows, width, function(id: string)
 		show(id)
 		for _, update in updates do
 			update()
 		end
 	end)
+	local badges: { [string]: (number) -> () } = {}
+	if counts then
+		for id, button in buttons do
+			badges[id] = Kit.badge(button.root)
+		end
+	end
 	return function(argument: any?)
 		local want = if argument and argument ~= asked then argument elseif current == nil then first() else nil
 		asked = argument
@@ -506,6 +526,9 @@ function Kit.tabbed(body: any, rows: { { any } }, width: number, pages: Pages, f
 		end
 		for _, update in updates do
 			update()
+		end
+		for id, set in badges do
+			set((counts :: any)(id))
 		end
 	end
 end
@@ -719,6 +742,25 @@ function Kit.confetti(layer: any, x: number, y: number, count: number)
 			end
 		end
 	end)
+end
+
+-- Black bars at the top and bottom, like in the cinema. Returns a function that opens them again,
+-- and the bar at the bottom.
+function Kit.cinema(tall: number): (() -> (), any)
+	local layer = Kit.screen("Cinema", 35)
+	local gui = layer.Parent :: ScreenGui
+	gui.ScreenInsets = Enum.ScreenInsets.None
+	local top = new("Frame", { Name = "Top", Size = UDim2.new(1, 0, 0, 0), BackgroundColor3 = 0x000000, Parent = layer })
+	local bottom = new("Frame", { Name = "Bottom", Size = UDim2.new(1, 0, 0, 0), AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), BackgroundColor3 = 0x000000, Parent = layer })
+	Kit.tween(top, 0.6, { Size = UDim2.new(1, 0, 0, tall) })
+	Kit.tween(bottom, 0.6, { Size = UDim2.new(1, 0, 0, tall) })
+	return function()
+		Kit.tween(top, 0.5, { Size = UDim2.new(1, 0, 0, 0) })
+		Kit.tween(bottom, 0.5, { Size = UDim2.new(1, 0, 0, 0) })
+		task.delay(0.6, function()
+			gui:Destroy()
+		end)
+	end, bottom
 end
 
 -- A soft pulse that keeps going, to say "press me".

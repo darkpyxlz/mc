@@ -8,9 +8,15 @@ local SocialService = game:GetService("SocialService")
 local Config = require("@game/ReplicatedStorage/Shared/Config")
 local Factory = require("@game/ReplicatedStorage/Shared/Factory")
 local Format = require("@game/ReplicatedStorage/Shared/Format")
+local Items = require("@game/ReplicatedStorage/Shared/Items")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
+local Relics = require("@game/ReplicatedStorage/Shared/Relics")
+local Rewards = require("@game/ReplicatedStorage/Shared/Rewards")
+local Scouts = require("@game/ReplicatedStorage/Shared/Scouts")
+local Tasks = require("@game/ReplicatedStorage/Shared/Tasks")
 local Build = require("../Build")
 local Net = require("../Net")
+local Photo = require("../Photo")
 local State = require("../State")
 local Kit = require("./Kit")
 local Toasts = require("./Toasts")
@@ -50,8 +56,12 @@ local function more(body: any): (any?) -> ()
 		Windows.close()
 		Net.send("go", { "home" })
 	end)
+	tile("📸", "Photo mode", C.pink, function()
+		Windows.close()
+		Photo.start()
+	end)
 	tile("⚙️", "Settings", C.grey, window("settings"))
-	tile("❓", "How to play", C.pink, window("help"))
+	tile("❓", "How to play", C.yellow, window("help"))
 	if State.studio then
 		tile("🧪", "Test tools", C.red, window("tools"))
 	end
@@ -259,7 +269,7 @@ local function players(body: any): (any?) -> ()
 				face.Image = `rbxthumb://type=AvatarHeadShot&id={math.max(1, plot.info.id)}&w=150&h=150`
 				name.Text = plot.info.name .. (if index == State.plot then "  (you)" else "")
 				local level = if player then player:GetAttribute("Level") else nil
-				info.Text = `{if level then `Level {level}, ` else ""}on {Planets.list[plot.info.planet].name}{if plot.info.galaxy > 0 then ` in galaxy {plot.info.galaxy + 1}` else ""}`
+				info.Text = `{if level then `Level {level}, ` else ""}on {Planets.list[plot.info.planet].name}{if plot.info.galaxy > 0 then ` in galaxy {plot.info.galaxy + 1}` else ""}   🏛️ {Relics.count(Relics.unpack(plot.info.museum))}   💖 {plot.info.loved}`
 				go:set(if index == State.plot then "Go home" else "Visit")
 			end }
 		end, function(index: number): any
@@ -270,28 +280,109 @@ end
 
 -- Welcome back --------------------------------------------------------------------------------------------------------
 
-local function offline(body: any): (any?) -> ()
-	local text = Kit.title("", 19, { Size = UDim2.new(1, 0, 0, 52), Position = UDim2.fromOffset(0, 4), TextWrapped = true, Parent = body })
-	local amount = Kit.title("", 52, { Size = UDim2.new(1, 0, 0, 74), Position = UDim2.fromOffset(0, 62), TextColor3 = 0x8CFFB8, Parent = body })
-	local more_ = Kit.text("", 14, { Size = UDim2.new(1, -40, 0, 44), Position = UDim2.fromOffset(20, 140), Parent = body })
-	Kit.button({ text = "Collect", icon = "💵", size = 27, color = C.green, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 196), Size = UDim2.fromOffset(280, 66), Parent = body, sound = "cash", on = function()
-		Net.send("offline", {}, function(result)
-			Toasts.big({ title = "Welcome back!", text = "", icon = "💵", color = C.green, reward = result, sound = "reward", seconds = 1.6 })
-		end)
-		Windows.close()
-	end })
-	local shop = Kit.button({ text = "Night Shift: earn 100% while away", icon = "🌙", size = 15, color = C.violet, AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 276), Size = UDim2.fromOffset(340, 42), Parent = body, on = function()
+-- What the player can collect in one go: { icon, title, text, what it pays, command, argument }
+local function presents(): { { any } }
+	local me = State.me
+	local rows = {}
+	local offer = me.offline
+	if offer then
+		table.insert(rows, {
+			"🏭", `Your factory worked for {Format.time(offer.seconds)}`, `{Format.percent(offer.share)} of your income, for up to {math.floor(offer.hours + 0.5)} hours`, `💵 {Format.credits(offer.credits)}`, "offline",
+		})
+	end
+	for i, ship in me.scouts do
+		if Scouts.state(ship, State.now()) == "home" then
+			table.insert(rows, { "🛸", `{Scouts.ships[i].name} is back from {Scouts.byId[ship.to].name}`, "Who knows what it has found?", "🎁", "unload", i })
+		end
+	end
+	if me.back > 0 then
+		table.insert(rows, { "💝", "Good to see you again!", `A present after {me.back} days`, Toasts.words(Rewards.comeback), "comeback" })
+	end
+	if me.dailyReady then
+		table.insert(rows, { "📅", "Daily reward", `Day {me.daily.streak % #Rewards.daily + 1} of {#Rewards.daily}`, Toasts.words(Rewards.daily[me.daily.streak % #Rewards.daily + 1]), "daily" })
+	end
+	return rows
+end
+
+-- What there is to do today: { icon, title, text }
+local function plans(): { { any } }
+	local rows = {}
+	local goods = State.goods()
+	for i, id in goods do
+		goods[i] = Items.name(id)
+	end
+	table.insert(rows, { "📈", "Goods of the day", `{table.concat(goods, ", ", 1, #goods - 1)} and {goods[#goods]} sell for 50% more` })
+	if State.me.level >= Tasks.LEVEL then
+		table.insert(rows, { "🎯", "New tasks", "Three for today, and three for the week" })
+	end
+	local quest = State.quest()
+	if quest then
+		table.insert(rows, { "🚩", quest.title, quest.text })
+	end
+	return rows
+end
+
+-- Is there a reason to welcome somebody who has just joined?
+function Menus.waiting(): boolean
+	return #presents() > 0
+end
+
+-- One button takes everything, and the sum is shown.
+local function collect()
+	local rows = presents()
+	Windows.close()
+	task.spawn(function()
+		local sum: any = {}
+		for _, row in rows do
+			local ok, result = Net.ask(row[5], row[6])
+			if ok then
+				Rewards.merge(sum, result.reward or result)
+			end
+		end
+		if next(sum) then
+			Toasts.big({ title = "Welcome back!", text = "Have fun!", icon = "🎉", color = C.green, reward = sum, sound = "reward", seconds = 2.6 })
+		end
+	end)
+end
+
+local function back(body: any): (any?) -> ()
+	local list = Kit.scroll({ Name = "List", Size = UDim2.new(1, 0, 1, -76), _list = { "y", 8, "left", "top" }, _pad = { 3, 3, 10, 6 }, Parent = body })
+	local cards: { [any]: Kit.Row } = {}
+	local take = Kit.button({ Name = "Collect", text = "Collect everything", icon = "🎁", size = 25, color = C.green, AnchorPoint = Vector2.new(1, 1), Position = UDim2.fromScale(1, 1), Size = UDim2.new(1, 0, 0, 66), Parent = body, sound = "cash", on = collect })
+	local shop = Kit.button({ Name = "NightShift", text = "Earn 100%", icon = "🌙", size = 16, color = C.violet, AnchorPoint = Vector2.new(0, 1), Position = UDim2.fromScale(0, 1), Size = UDim2.fromOffset(170, 66), Parent = body, on = function()
 		Windows.open("shop", "passes")
 	end })
 	return function()
-		local offer = State.me.offline
-		if not offer then
-			return
+		local rows: { { any } } = {}
+		for _, part in { presents(), plans() } do
+			for _, row in part do
+				table.insert(rows, row)
+			end
 		end
-		text.Text = `Your factory kept running for {Format.time(offer.seconds)} while you were away.`
-		amount.Text = `+{Format.credits(offer.credits)}`
-		more_.Text = `You earn {Format.percent(offer.share)} of your income for up to {math.floor(offer.hours + 0.5)} hours away. The Night Owl perk raises this.`
-		shop.root.Visible = not State.me.passes.night_shift and (Config.passes.night_shift.id ~= 0 or State.studio)
+		local ids = {}
+		for i in rows do
+			ids[i] = i
+		end
+		Kit.keyed(list, cards, ids, function(i: number): Kit.Row
+			local card = Kit.card({ Name = `Row{i}`, Size = UDim2.new(1, 0, 0, 60) })
+			local stroke = card:FindFirstChildOfClass("UIStroke")
+			local icon = new("TextLabel", { TextSize = 30, Size = UDim2.fromOffset(56, 60), Position = UDim2.fromOffset(2, 0), Parent = card })
+			local title = Kit.title("", 17, { Size = UDim2.new(1, -72, 0, 22), Position = UDim2.fromOffset(60, 9), TextXAlignment = LEFT, Parent = card })
+			local text = Kit.text("", 13, { Size = UDim2.new(1, -72, 0, 18), Position = UDim2.fromOffset(60, 32), TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card })
+			local pays = Kit.title("", 18, { Size = UDim2.fromOffset(250, 60), AnchorPoint = Vector2.new(1, 0), Position = UDim2.new(1, -14, 0, 0), TextColor3 = C.yellow, TextXAlignment = Enum.TextXAlignment.Right, Parent = card })
+			return { root = card, update = function(row: { any })
+				icon.Text, title.Text, text.Text, pays.Text = row[1], row[2], row[3], row[4] or ""
+				stroke.Color = Kit.color(if row[4] then C.green else C.line)
+				-- the words stop where the reward begins
+				local free = UDim2.new(1, if row[4] then -300 else -72, 0, 22)
+				title.Size, text.Size = free, free
+			end }
+		end, function(i: number): any
+			return rows[i]
+		end)
+		local offer = State.me.offline ~= nil and State.me.offline ~= false
+		shop.root.Visible = offer and not State.me.passes.night_shift and (Config.passes.night_shift.id ~= 0 or State.studio)
+		take.root.Size = UDim2.new(1, if shop.root.Visible then -180 else 0, 0, 66)
 	end
 end
 
@@ -305,6 +396,10 @@ local HELP = {
 	{ "⚡", "Power", "Generators and Pylons light up everything near them. Machines that touch share power." },
 	{ "🔬", "Research", "Opens new machines and recipes. You keep it forever." },
 	{ "🚀", "Launch", "Fill the rocket and lift off! You get Star Cores for perks and a new planet with richer ores." },
+	{ "🎯", "Every day", "Three tasks, and three goods that sell for 50% more. Tasks also take you along the Voyage, a road with 20 free presents." },
+	{ "🛸", "Explore", "Scout ships bring presents and relics home, even while you sleep. Five relics of a set give a bonus for ever." },
+	{ "🎖️", "Flight plans", "After your first launch you choose how to play the next planet. There is a medal for each plan on each planet." },
+	{ "☀️", "The Nova", "Everybody on the server charges the star on the plaza just by playing. When it bursts, all of you get 2x credits." },
 }
 
 local function help(body: any): (any?) -> ()
@@ -332,7 +427,8 @@ local function tools(body: any): (any?) -> ()
 		{ "⚡ Fill Surge", "surge" }, { "🔬 All research", "research" }, { "🚀 Deliver parts", "parts" }, { "⏩ Skip 10 min", "skip" },
 		{ "🏭 Demo factory", "demo" }, { "📅 Reset daily", "day" }, { "🎁 +30 min gifts", "gifts" }, { "🌙 Was away 3 h", "offline" },
 		{ "☄️ Meteors", "event", "meteors" }, { "🤑 Gold Rush", "event", "rush" }, { "🌞 Solar Flare", "event", "flare" }, { "🌌 Flux Aurora", "event", "aurora" },
-		{ "🌠 Drop one", "drop", "meteor" }, { "🎉 Server Party", "party" },
+		{ "🌠 Drop one", "drop", "meteor" }, { "🎉 Server Party", "party" }, { "☀️ Fill the Nova", "nova" }, { "🎯 Finish tasks", "tasks" },
+		{ "💫 500 light-years", "voyage" }, { "🏺 Find a relic", "relic" }, { "🛸 Hurry scouts", "scouts" }, { "💝 Was away 5 days", "back" },
 	}
 	for i, planet in Planets.list do
 		table.insert(rows, { `🪐 {planet.name}`, "planet", i })
@@ -353,7 +449,7 @@ function Menus.start()
 	add("settings", "Settings", "⚙️", C.grey, 760, 560, { "settings", "passes" }, settings)
 	add("blueprints", "Blueprints", "📘", C.violet, 780, 540, { "blueprints", "blueprintSlots", "planLeft", "canRebuild", "passes" }, blueprints)
 	add("players", "Players", "👥", C.orange, 700, 540, { "plot" }, players)
-	add("offline", "Welcome back!", "🌙", C.green, 560, 420, { "offline" }, offline)
+	add("back", "Welcome back!", "👋", C.green, 660, 540, { "offline", "back", "scouts", "dailyReady", "quests" }, back)
 	add("help", "How to play", "❓", C.pink, 740, 580, {}, help)
 	if State.studio then
 		add("tools", "Test tools", "🧪", C.red, 760, 520, {}, tools)
@@ -365,6 +461,5 @@ function Menus.start()
 		end
 	end)
 end
-
 
 return Menus

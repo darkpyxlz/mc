@@ -92,7 +92,7 @@ for i, screen in {
 	client.Windows = Windows
 	local Build = client.require(CLIENT .. "Build.luau")
 	look(client, `{screen.name} hud`)
-	for _, name in { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "stats", "codex", "blueprints", "players", "settings", "help", "tools", "more" } do
+	for _, name in { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "stats", "codex", "blueprints", "players", "settings", "help", "tools", "more", "today", "explore", "back" } do
 		Windows.open(name)
 		Engine.run(1.2, 1 / 15)
 		look(client, `{screen.name} {name}`)
