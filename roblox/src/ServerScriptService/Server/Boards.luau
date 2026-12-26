@@ -1,9 +1,11 @@
 --!strict
--- The leaderboards on the plaza: best players of all time, shared by every server.
+-- The leaderboards on the plaza, shared by every server: three with the best players of all
+-- time, and one for helping with the Nova that starts again every Monday.
 
 local DataStoreService = game:GetService("DataStoreService")
 local UserService = game:GetService("UserService")
 
+local Calendar = require("@game/ReplicatedStorage/Shared/Calendar")
 local Config = require("@game/ReplicatedStorage/Shared/Config")
 local Store = require("@game/ServerScriptService/Server/Store")
 
@@ -14,19 +16,43 @@ export type Row = { id: number, name: string, value: number }
 local SIZE = 25
 local REFRESH = 150
 
-local KINDS = { "earned", "launches", "cores" }
+local KINDS = { "earned", "launches", "cores", "nova" }
 
 local stores: { [string]: OrderedDataStore } = {}
 local sent: { [string]: number } = {} -- "kind_userId" -> last value written
 local names: { [number]: string } = {}
 
-Boards.rows = { earned = {}, launches = {}, cores = {} } :: { [string]: { Row } }
+Boards.rows = { earned = {}, launches = {}, cores = {}, nova = {} } :: { [string]: { Row } }
 
-if Store.online then
-	for _, kind in KINDS do
+local week = 0
+
+local function thisWeek(): number
+	return Calendar.week(Calendar.day(os.time()))
+end
+
+local function open(kind: string)
+	if Store.online then
 		pcall(function()
-			stores[kind] = DataStoreService:GetOrderedDataStore(`{Config.DATA_STORE}_{kind}`)
+			local name = if kind == "nova" then `nova_{week}` else kind
+			stores[kind] = DataStoreService:GetOrderedDataStore(`{Config.DATA_STORE}_{name}`)
 		end)
+	end
+end
+
+-- the weekly board is a new one every week
+local function openWeek()
+	if week ~= thisWeek() then
+		week = thisWeek()
+		Boards.rows.nova = {}
+		open("nova")
+	end
+end
+
+for _, kind in KINDS do
+	if kind == "nova" then
+		openWeek()
+	else
+		open(kind)
 	end
 end
 
@@ -49,14 +75,16 @@ function Boards.submit(userId: number, profile: any)
 	if userId <= 0 then
 		return
 	end
+	openWeek()
 	local values: { [string]: number } = {
 		earned = profile.stats.earned,
 		launches = profile.stats.launches,
 		cores = profile.coresEver,
+		nova = if profile.helped.week == week then profile.helped.n else 0,
 	}
 	for kind, value in values do
 		local packed = pack(kind, value)
-		local key = `{kind}_{userId}`
+		local key = if kind == "nova" then `nova{week}_{userId}` else `{kind}_{userId}`
 		if stores[kind] and packed > 0 and sent[key] ~= packed then
 			sent[key] = packed
 			local ok = pcall(function()
@@ -117,6 +145,7 @@ function Boards.start(changed: () -> ())
 	task.spawn(function()
 		task.wait(5)
 		while true do
+			openWeek()
 			for _, kind in KINDS do
 				refresh(kind)
 			end

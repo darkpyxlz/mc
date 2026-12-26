@@ -10,15 +10,22 @@ local Workspace = game:GetService("Workspace")
 
 local Config = require("@game/ReplicatedStorage/Shared/Config")
 local Events = require("@game/ReplicatedStorage/Shared/Events")
+local Flights = require("@game/ReplicatedStorage/Shared/Flights")
 local Format = require("@game/ReplicatedStorage/Shared/Format")
 local Grid = require("@game/ReplicatedStorage/Shared/Grid")
+local Nova = require("@game/ReplicatedStorage/Shared/Nova")
 local Perks = require("@game/ReplicatedStorage/Shared/Perks")
 local Places = require("@game/ReplicatedStorage/Shared/Places")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
 local Quests = require("@game/ReplicatedStorage/Shared/Quests")
+local Relics = require("@game/ReplicatedStorage/Shared/Relics")
+local Voyage = require("@game/ReplicatedStorage/Shared/Voyage")
 local Analytics = require("@game/ServerScriptService/Server/Analytics")
 local Boards = require("@game/ServerScriptService/Server/Boards")
 local Cheats = require("@game/ServerScriptService/Server/Cheats")
+local Invites = require("@game/ServerScriptService/Server/Invites")
+local Notify = require("@game/ServerScriptService/Server/Notify")
+local NovaCharge = require("@game/ServerScriptService/Server/NovaCharge")
 local Plots = require("@game/ServerScriptService/Server/Plots")
 local Session = require("@game/ServerScriptService/Server/Session")
 local Shop = require("@game/ServerScriptService/Server/Shop")
@@ -59,6 +66,8 @@ local records: { [Player]: Record } = {}
 local serverEvent: { id: string, ends: number }? = nil
 local party: { ends: number, by: string } = { ends = 0, by = "" }
 local dropId = 0
+local nova = NovaCharge.new()
+local novaSent = "" -- what clients last heard about it
 
 Plots.buildPlaza()
 
@@ -104,6 +113,9 @@ local function plotInfo(record: Record): any
 		ids = table.concat(ids, ","),
 		done = profile.rocket.done,
 		launched = profile.rocket.launched,
+		museum = Relics.pack(profile.relics),
+		fleet = session:fleet(),
+		loved = profile.stats.loved,
 	}
 end
 
@@ -342,10 +354,69 @@ local function startParty(minutes: number, by: string)
 	broadcast({ "say", `🎉 {by} started a Server Party: 2x credits for everyone!`, 0xFF7A3D })
 end
 
+-- The Nova: everybody charges it together --------------------------------------------------------------------
+
+local function playersIn(): number
+	local n = 0
+	for _, record in records do
+		if record.session then
+			n += 1
+		end
+	end
+	return n
+end
+
+local function novaMessage(): any
+	return { charge = nova.charge, goal = Nova.goal(playersIn()) }
+end
+
+local function burstNova()
+	local players = playersIn()
+	local names = nova:burst()
+	broadcast({ "nova", novaMessage() })
+	broadcast({ "burst", { minutes = Nova.minutes(players), names = names } })
+	for _, record in records do
+		local session = record.session
+		if session then
+			session:tell("nova", { reward = session:nova(players), minutes = Nova.minutes(players) })
+			award(record.player, "nova")
+		end
+	end
+	-- a few stars fall as well
+	for _ = 1, 3 do
+		task.wait(4)
+		for _, record in records do
+			dropFor(record, "meteor")
+		end
+	end
+end
+
+-- once a second
+local function stepNova()
+	if nova:isFull(playersIn()) then
+		task.spawn(burstNova)
+	else
+		local message = novaMessage()
+		local text = `{math.floor(message.charge)}/{message.goal}`
+		if text ~= novaSent then
+			novaSent = text
+			broadcast({ "nova", message })
+		end
+	end
+end
+
 -- Joining ------------------------------------------------------------------------------------------------
+
+-- what the dashboard counts: which of the features people really use
+local COUNTED: { [string]: string } = {
+	task = "TaskDone", stop = "VoyageStop", relic = "RelicFound", scout_left = "ScoutSent", contract = "ContractDone",
+}
 
 local function notifier(record: Record): (string, any) -> ()
 	return function(kind: string, data: any)
+		if COUNTED[kind] then
+			Analytics.count(record.player, COUNTED[kind])
+		end
 		send(record, { "note", kind, data })
 		local session = record.session
 		if not session then
@@ -355,6 +426,10 @@ local function notifier(record: Record): (string, any) -> ()
 			Analytics.onboarding(record.player, data.index, Quests.planets[1][data.index].id)
 		elseif kind == "level" then
 			showStats(record)
+		elseif kind == "stop" and data.stop >= #Voyage.stops then
+			award(record.player, "voyager")
+		elseif kind == "relic" and Relics.count(session.profile.relics) >= #Relics.list then
+			award(record.player, "curator")
 		end
 	end
 end
@@ -399,8 +474,47 @@ local function leave(record: Record)
 		other.friends[record.player] = nil
 		countFriends(other)
 	end
+	local session = record.session
+	local at = if session and Notify.on then Notify.moment(session.profile, os.time()) else nil
+	if session then
+		session.profile.flags.notice = at ~= nil
+	end
 	save(record, true)
 	Plots.release(record.plot)
+	if at then
+		Notify.plan(record.player.UserId, at)
+	end
+end
+
+local function recordOf(userId: number): Record?
+	for player, record in records do
+		if player.UserId == userId then
+			return record
+		end
+	end
+	return nil
+end
+
+-- Presents for a new player who followed an invite, and for the friend who sent it.
+local function welcomeInvited(record: Record, isNew: boolean)
+	local player = record.player
+	local session = record.session :: Session.Session
+	local ok, friend = pcall(function(): number?
+		return (player:GetJoinData() :: any).ReferredByPlayerId
+	end)
+	if isNew and ok and type(friend) == "number" and friend > 0 and friend ~= player.UserId then
+		local here = recordOf(friend)
+		session:wasInvited(if here then here.player.DisplayName else "Your friend")
+		if here and here.session then
+			here.session:didInvite(1)
+		else
+			Invites.add(friend)
+		end
+	end
+	local waiting = Invites.take(player.UserId)
+	if waiting > 0 and not record.closing then
+		session:didInvite(waiting)
+	end
 end
 
 local function join(player: Player)
@@ -483,6 +597,11 @@ local function join(player: Player)
 		end
 	end)
 	task.spawn(findFriends, record)
+	task.spawn(welcomeInvited, record, isNew)
+	if session.profile.flags.notice then
+		session.profile.flags.notice = false
+		task.spawn(Notify.cancel, player.UserId)
+	end
 	if Config.GROUP_ID ~= 0 then
 		task.spawn(function()
 			local ok, member = pcall(function(): boolean
@@ -589,8 +708,8 @@ local commands: { [string]: Command } = {
 		end
 		return ok, result
 	end,
-	travel = function(record, s, planet)
-		local ok, result = s:travel(planet)
+	travel = function(record, s, planet, flight)
+		local ok, result = s:travel(planet, flight)
 		if ok then
 			record.drops = {}
 			record.nextDrop = 100
@@ -630,6 +749,48 @@ local commands: { [string]: Command } = {
 	end,
 	offline = function(_, s)
 		return s:claimOffline()
+	end,
+	comeback = function(_, s)
+		return s:claimComeback()
+	end,
+	task = function(_, s, weekly, i)
+		return s:claimTask(weekly, i)
+	end,
+	swap = function(_, s, i)
+		return s:swapTask(i)
+	end,
+	stop = function(_, s)
+		return s:claimStop()
+	end,
+	scout = function(_, s, ship, trip)
+		return s:sendScout(ship, trip)
+	end,
+	recall = function(_, s, ship)
+		return s:recallScout(ship)
+	end,
+	unload = function(_, s, ship)
+		return s:collectScout(ship)
+	end,
+	-- a heart for the factory on the island where this player stands
+	heart = function(record, s, plot)
+		for _, other in records do
+			if other.plot == plot and other ~= record and other.session then
+				local character = record.player.Character
+				local far = if character
+					then (character:GetPivot().Position - Places.plot(plot).Position).Magnitude
+					else math.huge
+				if far > Places.ISLAND_HALF * 1.8 then
+					return false, "Visit the island first"
+				end
+				local ok, result = s:giveHeart(other.player.UserId)
+				if ok then
+					other.session:gotHeart(record.player.DisplayName)
+					broadcast({ "changes", plot, { { "loved", other.session.profile.stats.loved } } })
+				end
+				return ok, result
+			end
+		end
+		return false, "That island is empty now"
 	end,
 	saveBlueprint = function(_, s, slot, text)
 		return s:saveBlueprint(slot, text)
@@ -728,6 +889,9 @@ if STUDIO then
 		elseif name == "drop" then
 			dropFor(record, value or "meteor")
 			return true, nil
+		elseif name == "nova" then
+			nova:add(record.player.DisplayName, Nova.goal(playersIn()))
+			return true, nil
 		elseif name == "party" then
 			startParty(1, record.player.DisplayName)
 			return true, nil
@@ -770,6 +934,7 @@ local function hello(record: Record): (boolean, any)
 		plots = plots,
 		event = eventMessage(),
 		party = party,
+		nova = novaMessage(),
 		boards = Boards.rows,
 		studio = STUDIO,
 		saving = Store.online,
@@ -804,15 +969,6 @@ requestRemote.OnServerInvoke = function(player: Player, name: any, ...: any): (b
 end
 
 -- Purchases --------------------------------------------------------------------------------------------------------
-
-local function recordOf(userId: number): Record?
-	for player, record in records do
-		if player.UserId == userId then
-			return record
-		end
-	end
-	return nil
-end
 
 Shop.start({
 	pass = function(player, key)
@@ -882,10 +1038,15 @@ local function everySecond(record: Record, session: Session.Session)
 		send(record, { "state", { mults = mults } })
 	end
 
+	if session.sparks > 0 then
+		nova:add(record.player.DisplayName, session.sparks)
+		session.sparks = 0
+	end
+
 	-- a falling star now and then
 	record.nextDrop -= 1
 	if record.nextDrop <= 0 then
-		record.nextDrop = math.random(75, 110)
+		record.nextDrop = math.random(75, 110) // (Flights.of(session.profile).stars or 1)
 		dropFor(record, "meteor")
 	end
 	for id, drop in table.clone(record.drops) do
@@ -942,7 +1103,13 @@ local function step(record: Record, dt: number)
 end
 
 local complained: { [string]: boolean } = {}
+local novaClock = 0
 RunService.Heartbeat:Connect(function(dt)
+	novaClock += dt
+	if novaClock >= 1 then
+		novaClock = 0
+		stepNova()
+	end
 	for _, record in records do
 		local ok, problem = xpcall(function()
 			step(record, dt)

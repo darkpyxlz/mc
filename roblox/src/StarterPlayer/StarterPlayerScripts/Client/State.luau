@@ -5,14 +5,17 @@
 local Players = game:GetService("Players")
 local Workspace = game:GetService("Workspace")
 
+local Calendar = require("@game/ReplicatedStorage/Shared/Calendar")
 local Economy = require("@game/ReplicatedStorage/Shared/Economy")
 local Events = require("@game/ReplicatedStorage/Shared/Events")
 local Factory = require("@game/ReplicatedStorage/Shared/Factory")
-local Perks = require("@game/ReplicatedStorage/Shared/Perks")
+local Market = require("@game/ReplicatedStorage/Shared/Market")
+local Nova = require("@game/ReplicatedStorage/Shared/Nova")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
 local Quests = require("@game/ReplicatedStorage/Shared/Quests")
 local Research = require("@game/ReplicatedStorage/Shared/Research")
 local Rules = require("@game/ReplicatedStorage/Shared/Rules")
+local Scouts = require("@game/ReplicatedStorage/Shared/Scouts")
 
 export type Plot = { index: number, info: any, factory: Factory.Factory }
 
@@ -24,7 +27,8 @@ State.plot = 0 -- number of my island
 State.plots = {} :: { [number]: Plot }
 State.event = false :: any -- { id, ends }
 State.party = { ends = 0, by = "" }
-State.boards = { earned = {}, launches = {}, cores = {} } :: { [string]: { any } }
+State.nova = { charge = 0, goal = Nova.goal(1) }
+State.boards = { earned = {}, launches = {}, cores = {}, nova = {} } :: { [string]: { any } }
 State.studio = false
 State.saving = true
 State.touch = false -- playing with fingers
@@ -33,7 +37,7 @@ State.gamepad = false
 local listeners: { [string]: { (any) -> () } } = {}
 
 -- Runs f whenever one of these parts of State changes (names of fields in State.me, or
--- "plot", "layout", "event", "party", "boards", "input").
+-- "plot", "layout", "event", "party", "nova", "boards", "input").
 function State.on(keys: { string }, f: (any) -> ()): () -> ()
 	for _, key in keys do
 		listeners[key] = listeners[key] or {}
@@ -78,18 +82,15 @@ function State.tune()
 	if not plot then
 		return
 	end
-	local me, factory = State.me, plot.factory
-	factory.speedMult = 1 + Perks.value(me.perks, "speed") / 100
-	factory.drillMult = (1 + Perks.value(me.perks, "drill") / 100) * (1 + Research.bonus(me.research, "drill"))
+	local factory = plot.factory
 	local event = if State.event then Events.byId[State.event.id] else nil
-	factory.powerMult = (1 + Perks.value(me.perks, "power") / 100) * (if event and event.power then event.power else 1)
 	factory.canUse = function(recipe: string): boolean
 		return Research.recipeOpen(State.me.research, recipe)
 	end
 	factory.takeStock = function(item: string, n: number): number
 		return math.min(n, State.me.stock[item] or 0)
 	end
-	factory:refresh()
+	Rules.tune(factory, State.me, if event and event.power then event.power else 1)
 end
 
 -- Messages --------------------------------------------------------------------------------
@@ -155,6 +156,8 @@ function State.applyChanges(index: number, changes: { any }): { [number]: string
 			plot.info.look = value
 		elseif kind == "rocket" then
 			plot.info.done = value
+		elseif kind == "museum" or kind == "fleet" or kind == "loved" then
+			plot.info[kind] = value
 		end
 	end
 	return touched
@@ -169,7 +172,7 @@ function State.merge(changes: { [string]: any })
 		heardAt[key] = os.clock()
 		table.insert(keys, key)
 	end
-	if changes.perks or changes.research then
+	if changes.perks or changes.research or changes.relics or changes.flight then
 		State.tune()
 	end
 	State.changed(keys, changes)
@@ -206,8 +209,28 @@ function State.planet(): Planets.Planet
 	return Planets.list[State.me.planet or 1]
 end
 
+-- number of the day, the same for everybody
+function State.day(): number
+	return Calendar.day(State.now())
+end
+
+-- the three things that sell for more on this planet today
+function State.goods(): { string }
+	return Market.goods(State.me.planet, State.day())
+end
+
+function State.isGood(item: string): boolean
+	return table.find(State.goods(), item) ~= nil
+end
+
+-- what one of these sells for today, before the bonuses in State.mult()
 function State.price(item: string): number
-	return Economy.itemPrice(item, State.me.planet, State.me.galaxy)
+	return Economy.itemPrice(item, State.me.planet, State.me.galaxy) * (if State.isGood(item) then Market.BONUS else 1)
+end
+
+-- what so many minutes of income are worth right now
+function State.minutes(n: number): number
+	return Economy.minutes(n, State.me.rate, State.me.planet, State.me.galaxy)
 end
 
 -- what everything is multiplied by when it is sold
@@ -226,6 +249,17 @@ end
 function State.quest(): (Quests.Quest?, number)
 	local index = State.me.quests[State.me.planet]
 	return Quests.planets[State.me.planet][index], index
+end
+
+-- scout ships that are back and wait to be unloaded
+function State.shipsHome(): number
+	local n = 0
+	for _, ship in State.me.scouts do
+		if Scouts.state(ship, State.now()) == "home" then
+			n += 1
+		end
+	end
+	return n
 end
 
 -- how much of an item is on its way or stored

@@ -5,19 +5,26 @@
 -- Anything a player can trigger returns  true, result  or  false, "reason to show them".
 
 local Buildings = require("@game/ReplicatedStorage/Shared/Buildings")
+local Calendar = require("@game/ReplicatedStorage/Shared/Calendar")
 local Config = require("@game/ReplicatedStorage/Shared/Config")
 local Cosmetics = require("@game/ReplicatedStorage/Shared/Cosmetics")
 local Economy = require("@game/ReplicatedStorage/Shared/Economy")
 local Factory = require("@game/ReplicatedStorage/Shared/Factory")
+local Flights = require("@game/ReplicatedStorage/Shared/Flights")
 local Grid = require("@game/ReplicatedStorage/Shared/Grid")
 local Items = require("@game/ReplicatedStorage/Shared/Items")
+local Market = require("@game/ReplicatedStorage/Shared/Market")
+local Nova = require("@game/ReplicatedStorage/Shared/Nova")
 local Perks = require("@game/ReplicatedStorage/Shared/Perks")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
 local Quests = require("@game/ReplicatedStorage/Shared/Quests")
 local Recipes = require("@game/ReplicatedStorage/Shared/Recipes")
+local Relics = require("@game/ReplicatedStorage/Shared/Relics")
 local Research = require("@game/ReplicatedStorage/Shared/Research")
 local Rules = require("@game/ReplicatedStorage/Shared/Rules")
 local Rewards = require("@game/ReplicatedStorage/Shared/Rewards")
+local Explore = require("@game/ServerScriptService/Server/Explore")
+local Goals = require("@game/ServerScriptService/Server/Goals")
 
 export type Env = {
 	now: () -> number, -- unix time
@@ -25,7 +32,6 @@ export type Env = {
 	notify: (kind: string, data: any) -> (), -- tell this player about something
 }
 
-local DAY = 86400
 local HOT_SECONDS = 300
 local OFFER_COUNT = 3
 local OFFER_SECONDS = 480
@@ -81,10 +87,26 @@ function Session.newProfile(now: number): any
 		contractId = 0,
 		offerTimer = 0,
 		rocket = newRocket(),
+		flight = "classic", -- how this run is played, see Flights.luau
+		medals = {}, -- "plan_planet" -> true
+		records = { 0, 0, 0, 0, 0 }, -- fastest launch from each planet, in seconds played
 		stats = {
 			mined = 0, placed = 0, earned = 0, made = 0, contracts = 0, launches = 0, research = 0,
 			surges = 0, meteors = 0, dailies = 0, upgrades = 0, minutes = 0,
+			tasks = 0, relics = 0, scouts = 0, medals = 0, nova = 0,
+			hearts = 0, -- given to other factories
+			loved = 0, -- hearts this factory got
+			invites = 0, -- friends who joined through an invite
 		},
+		tasks = Goals.newTasks(),
+		weekly = Goals.newWeekly(),
+		voyage = Goals.newVoyage(),
+		relics = {}, -- relic id -> stars
+		dig = Explore.newDig(),
+		scouts = Explore.newScouts(),
+		given = { day = 0, ids = {} }, -- owners of the factories that got a heart today
+		helped = { week = 0, n = 0 }, -- sparks given to the Nova this week
+		back = 0, -- days somebody was away, until they collect the present for it
 		achievements = {}, -- id -> tiers claimed
 		owned = {}, -- cosmetics
 		equipped = table.clone(Cosmetics.default),
@@ -156,12 +178,16 @@ function Session.new(profile: any, env: Env)
 	self.undo = {} :: { any }
 	self.dirty = {} :: { [string]: boolean } -- parts of the profile that changed
 	self.questValue = nil :: number?
+	self.sparks = 0 -- for the Nova on the plaza, taken by the server every second
 
 	self.factory = Factory.new(profile.planet, profile.land)
 	self:hook()
 	self.factory:load(profile.layout)
 	self:applyBonuses()
 	self:offlineEarnings()
+	Explore.newDay(self :: any, Calendar.day(env.now()))
+	Explore.arrivals(self :: any, true)
+	Goals.refresh(self :: any)
 	return self
 end
 
@@ -194,18 +220,27 @@ function Session.tell(self: Session, kind: string, data: any)
 	self.env.notify(kind, data)
 end
 
+-- Something was done that also charges the Nova on the plaza.
+function Session.help(self: Session, what: string, n: number?)
+	local sparks = Nova.sparks[what] * (n or 1)
+	local profile = self.profile
+	local week = Calendar.week(Calendar.day(self.env.now()))
+	if profile.helped.week ~= week then
+		profile.helped = { week = week, n = 0 }
+	end
+	profile.helped.n += sparks
+	profile.stats.nova += sparks
+	self.sparks += sparks
+end
+
+local function count(self: Session, kind: string, n: number, item: string?)
+	Goals.count(self :: any, kind, n, item)
+end
+
 -- Bonuses -------------------------------------------------------------------------
 
 function Session.applyBonuses(self: Session)
-	local profile, factory = self.profile, self.factory
-	factory.speedMult = 1 + Perks.value(profile.perks, "speed") / 100
-	factory.drillMult = (1 + Perks.value(profile.perks, "drill") / 100) * (1 + Research.bonus(profile.research, "drill"))
-	local power = 1 + Perks.value(profile.perks, "power") / 100
-	if self.event and self.event.power then
-		power *= self.event.power
-	end
-	factory.powerMult = power
-	factory:refresh()
+	Rules.tune(self.factory, self.profile, if self.event and self.event.power then self.event.power else 1)
 end
 
 -- Everything that multiplies what you sell: list of { name, multiplier, temporary }
@@ -213,13 +248,15 @@ function Session.multipliers(self: Session): { { any } }
 	local profile = self.profile
 	local out: { { any } } = {}
 	local function add(name: string, mult: number, temporary: boolean?)
-		if mult > 1.0001 then
+		if math.abs(mult - 1) > 0.0001 then
 			table.insert(out, { name, mult, temporary or false })
 		end
 	end
 	add("Market Uplink", 1 + profile.uplink * Economy.UPLINK_STEP)
 	add("Trade research", 1 + Research.bonus(profile.research, "sell"))
 	add("Star Trader perk", 1 + Perks.value(profile.perks, "profit") / 100)
+	add("Museum", 1 + Relics.bonus(profile.relics, "profit") / 100)
+	add(Flights.of(profile).name, Flights.of(profile).sell or 1)
 	add("Engineer level", 1 + (profile.level - 1) * 0.01)
 	add("2x Credits", if self.passes.double_credits then 2 else 1)
 	add("VIP", if self.passes.vip then 1.2 else 1)
@@ -245,17 +282,22 @@ local function sellMults(self: Session): (number, number)
 	return base, all
 end
 
+-- what only this item gets on top: today's market and the hot item
+local function itemBonus(self: Session, item: string): number
+	local bonus = Market.mult(item, self.profile.planet, Calendar.day(self.env.now()))
+	if self.hot and self.hot.item == item then
+		bonus *= 2
+	end
+	if self.event and self.event.item == item then
+		bonus *= self.event.sell or 1
+	end
+	return bonus
+end
+
 -- credits for one of this item right now
 function Session.priceOf(self: Session, item: string): number
 	local _, all = sellMults(self)
-	local price = Economy.itemPrice(item, self.profile.planet, self.profile.galaxy) * all
-	if self.hot and self.hot.item == item then
-		price *= 2
-	end
-	if self.event and self.event.item == item then
-		price *= self.event.sell or 1
-	end
-	return price
+	return Economy.itemPrice(item, self.profile.planet, self.profile.galaxy) * all * itemBonus(self, item)
 end
 
 -- Money and XP --------------------------------------------------------------------
@@ -274,9 +316,10 @@ function Session.spend(self: Session, n: number): boolean
 	return true
 end
 
--- Flux that was earned (not bought) gets the Flux Magnet bonus.
+-- Flux that was earned (not bought) gets the Flux Magnet and museum bonuses.
 function Session.earnFlux(self: Session, n: number): number
-	n = math.floor(n * (1 + Perks.value(self.profile.perks, "flux") / 100) + 0.5)
+	local bonus = Perks.value(self.profile.perks, "flux") + Relics.bonus(self.profile.relics, "flux")
+	n = math.floor(n * (1 + bonus / 100) + 0.5)
 	self.profile.flux += n
 	touch(self, "flux")
 	return n
@@ -296,12 +339,11 @@ end
 
 -- a reward that grows with the player: this many minutes of their usual income
 function Session.minutesOfIncome(self: Session, minutes: number): number
-	local profile = self.profile
-	local floor = Economy.startCredits(profile.planet, profile.galaxy, {}) / 5
-	return Economy.round(math.max(profile.rate * 60, floor) * minutes)
+	return Economy.minutes(minutes, self.profile.rate, self.profile.planet, self.profile.galaxy)
 end
 
--- Gives a reward table: credits, minutes, flux, boost (minutes), cosmetic
+-- Gives a reward table: credits, minutes or hours (of income), flux, boost (minutes), cosmetic,
+-- ly (light-years) and relic (where it comes from: "dig", "scout" or "choir").
 function Session.give(self: Session, reward: any, bought: boolean?): any
 	local got: any = {}
 	local credits = (reward.credits or 0) * Economy.planetPrice(self.profile.planet, self.profile.galaxy)
@@ -334,6 +376,24 @@ function Session.give(self: Session, reward: any, bought: boolean?): any
 		got.cosmetic = reward.cosmetic
 		touch(self, "cosmetics")
 	end
+	if reward.relic and not bought then
+		local relic, spare = Explore.findRelic(self :: any, reward.relic)
+		if relic then
+			got.relic = relic
+			table.insert(self.changes, { "museum", Relics.pack(self.profile.relics) })
+			if relic.set then
+				self:applyBonuses()
+			end
+		else
+			got.flux = (got.flux or 0) + self:earnFlux(spare :: number)
+		end
+	end
+	if reward.ly then
+		local ly = Goals.addLy(self :: any, reward.ly)
+		if ly > 0 then
+			got.ly = ly
+		end
+	end
 	return got
 end
 
@@ -347,7 +407,7 @@ function Session.rocketOpen(self: Session): boolean
 	return Rules.rocketOpen(self.profile)
 end
 
--- everything contracts, research and the rocket are waiting for: { [item] = count }
+-- everything scouts, contracts, research and the rocket are waiting for: { [item] = count }
 function Session.wants(self: Session): { [string]: number }
 	return Rules.wants(self.profile)
 end
@@ -365,6 +425,9 @@ local function finishContract(self: Session, contract: any)
 	profile.run.contracts += 1
 	profile.stats.contracts += 1
 	touch(self, "contracts", "stats")
+	count(self, "contract", 1)
+	count(self, "earn", contract.credits)
+	self:help("contract")
 	self:tell("contract", { item = contract.item, n = contract.n, credits = contract.credits, flux = flux })
 	self:addXp(contract.xp)
 end
@@ -376,17 +439,19 @@ local function finishResearch(self: Session)
 	profile.research[id] = true
 	profile.stats.research += 1
 	touch(self, "research", "stats")
+	count(self, "research", 1)
 	self:applyBonuses()
 	self:tell("research", { id = id })
 	self:addXp(60 + 30 * Research.byId[id].tier)
 end
 
--- Hands items to whatever is waiting for them: research, then the rocket, then contracts.
+-- Hands items to whatever is waiting for them: scouts, research, the rocket, then contracts.
 -- Returns what is left over.
 local function useItems(self: Session, item: string, n: number): number
 	local profile = self.profile
+	n = Explore.load(self :: any, item, n)
 	local project = profile.project
-	if project then
+	if project and n > 0 then
 		local need = Economy.researchItems(Research.byId[project.id], profile.perks)[item]
 		if need then
 			local give = math.min(n, math.max(0, need - (project.got[item] or 0)))
@@ -448,10 +513,11 @@ function Session.checkStage(self: Session, i: number, needs: { [string]: number 
 		end
 	end
 	rocket.done[i] = true
-	local count = self:stagesDone()
+	local done = self:stagesDone()
 	table.insert(self.changes, { "rocket", table.clone(rocket.done) })
 	touch(self, "rocket")
-	self:tell("stage", { stage = i, done = count, total = #Planets.list[self.profile.planet].rocket.stages })
+	count(self, "stage", 1)
+	self:tell("stage", { stage = i, done = done, total = #Planets.list[self.profile.planet].rocket.stages })
 	self:addXp(150)
 end
 
@@ -476,19 +542,13 @@ local function sell(self: Session, item: string, n: number)
 	local profile = self.profile
 	local base, all = sellMults(self)
 	local value = Economy.itemPrice(item, profile.planet, profile.galaxy) * n
-	local bonus = 1
-	if self.hot and self.hot.item == item then
-		bonus *= 2
-	end
-	if self.event and self.event.item == item then
-		bonus *= self.event.sell or 1
-	end
-	local credits = value * all * bonus
+	local credits = value * all * itemBonus(self, item)
 	profile.credits += credits
 	profile.run.earned += credits
 	profile.stats.earned += credits
 	self.window += credits
 	self.windowBase += value * base
+	count(self, "earn", credits)
 	local row = self.sold[item]
 	if not row then
 		row = { 0, 0 }
@@ -505,6 +565,7 @@ function Session.receive(self: Session, item: string, n: number, byHand: boolean
 	if not byHand then
 		-- quests that ask for a delivery want to see a factory at work
 		profile.run.core[item] = (profile.run.core[item] or 0) + n
+		count(self, "deliver", n, item)
 	end
 	self.arrived[item] = (self.arrived[item] or 0) + n
 	if not profile.seen[item] then
@@ -729,6 +790,7 @@ function Session.place(self: Session, rows: any): (boolean, any)
 	end
 	remember(self, { added = added, removed = removed })
 	touch(self, "stats")
+	count(self, "place", #added)
 	return true, { placed = #added, why = why, last = added[#added].id }
 end
 
@@ -892,7 +954,7 @@ function Session.upgrade(self: Session, ids: any): (boolean, any)
 		return false, "Nothing to upgrade"
 	end
 	local profile = self.profile
-	local count = 0
+	local done = 0
 	local why: string? = nil
 	for _, id in ids do
 		local entity = if type(id) == "number" then self.factory.byId[id] else nil
@@ -910,28 +972,26 @@ function Session.upgrade(self: Session, ids: any): (boolean, any)
 				end
 				self.factory:setMk(entity, nextMk)
 				change(self, entity)
-				count += 1
+				done += 1
 			end
 		end
 	end
-	if count == 0 then
+	if done == 0 then
 		return false, why or "Nothing to upgrade"
 	end
-	profile.stats.upgrades += count
+	profile.stats.upgrades += done
 	touch(self, "stats")
-	return true, { upgraded = count, why = why }
+	count(self, "upgrade", done)
+	return true, { upgraded = done, why = why }
 end
 
 -- Land and market -------------------------------------------------------------------
 
 function Session.buyLand(self: Session): (boolean, any)
 	local profile = self.profile
-	local nextLevel = profile.land + 1
-	if nextLevel > #Grid.LAND then
-		return false, "Your island is as big as it gets"
-	end
-	if nextLevel == #Grid.LAND and not self.passes.mega_island then
-		return false, "Needs the Mega Island pass"
+	local nextLevel, why = Rules.nextLand(profile, self.passes.mega_island == true)
+	if not nextLevel then
+		return false, why
 	end
 	if not self:spend(Economy.landCost(nextLevel, profile.planet, profile.galaxy)) then
 		return false, "Not enough credits"
@@ -1041,6 +1101,8 @@ local function makeOffer(self: Session): any
 	local base = Economy.itemPrice(item, profile.planet, profile.galaxy)
 	local permanent = sellMults(self)
 	local mult = ({ 1.6, 1.8, 2 })[size] * (1 + Perks.value(profile.perks, "contracts") / 100)
+	-- a flight plan about contracts makes other sales cheaper, but not contracts
+	mult *= (Flights.of(profile).contract or 1) / (Flights.of(profile).sell or 1)
 	profile.contractId += 1
 	return {
 		id = profile.contractId,
@@ -1054,11 +1116,8 @@ local function makeOffer(self: Session): any
 	}
 end
 
--- The contract board opens at this level.
-Session.CONTRACT_LEVEL = 5
-
 function Session.contractsOpen(self: Session): boolean
-	return self.profile.level >= Session.CONTRACT_LEVEL and self.profile.run.earned > 0
+	return self.profile.level >= Rules.CONTRACT_LEVEL and self.profile.run.earned > 0
 end
 
 function Session.refreshOffers(self: Session)
@@ -1100,7 +1159,7 @@ end
 
 function Session.rerollOffers(self: Session): (boolean, any)
 	if not self:contractsOpen() then
-		return false, `Contracts open at level {Session.CONTRACT_LEVEL}`
+		return false, `Contracts open at level {Rules.CONTRACT_LEVEL}`
 	elseif self.profile.flux < 10 then
 		return false, "Not enough Flux"
 	end
@@ -1136,6 +1195,12 @@ function Session.mine(self: Session, x: any, z: any, drone: boolean?): (boolean,
 	touch(self, "stats")
 	self:receive(patch.ore, n, true)
 	self:charge(if crit then 6 else 3)
+	if not drone then
+		-- relics and tasks are about digging yourself: a pass must not find them for you
+		Explore.dig(self :: any)
+		count(self, "mine", 1)
+		self:help("mine")
+	end
 	return true, { ore = patch.ore, n = n, crit = crit }
 end
 
@@ -1144,7 +1209,7 @@ function Session.charge(self: Session, n: number)
 		return
 	end
 	local before = self.profile.surge
-	self.profile.surge = math.min(100, before + n)
+	self.profile.surge = math.min(100, before + n * (Flights.of(self.profile).surge or 1))
 	if before < 100 and self.profile.surge >= 100 then
 		self:tell("surge_ready", {})
 	end
@@ -1158,11 +1223,13 @@ function Session.startSurge(self: Session): (boolean, any)
 		return false, "Surge is still charging"
 	end
 	self.profile.surge = 0
-	self.surgeLeft = Rules.SURGE_SECONDS + Perks.value(self.profile.perks, "surge")
+	self.surgeLeft = Rules.surgeSeconds(self.profile)
 	self.profile.run.surges += 1
 	self.profile.stats.surges += 1
 	table.insert(self.changes, { "surge", self.surgeLeft })
 	touch(self, "surge", "stats")
+	count(self, "surge", 1)
+	self:help("surge")
 	return true, { seconds = self.surgeLeft }
 end
 
@@ -1170,10 +1237,13 @@ end
 function Session.meteor(self: Session, kind: string?): any
 	self.profile.stats.meteors += 1
 	touch(self, "stats")
+	count(self, "catch", 1)
+	self:help("catch")
 	if kind == "flux" then
 		return self:give({ flux = 2 })
 	end
-	local reward = self:give({ minutes = 0.6, flux = if self.env.random() < 0.35 then 3 else 0 })
+	local worth = Flights.of(self.profile).stars or 1
+	local reward = self:give({ minutes = 0.6 * worth, flux = if self.env.random() < 0.35 then 3 * worth else 0 })
 	self:charge(10)
 	return reward
 end
@@ -1191,7 +1261,20 @@ function Session.launch(self: Session): (boolean, any)
 	local profile = self.profile
 	local planet = profile.planet
 	local first = profile.launches[planet] == 0
-	local cores = Economy.coreReward(planet, profile.launches[planet], profile.galaxy, profile.perks)
+	local seconds = profile.run.seconds
+	local cores = Rules.coreReward(profile, seconds)
+	-- a medal for the first launch with this flight plan from this planet, and the best time
+	local medal = Flights.medal(Flights.of(profile).id, planet)
+	local newMedal = not profile.medals[medal]
+	if newMedal then
+		profile.medals[medal] = true
+		profile.stats.medals += 1
+		self:earnFlux(Flights.MEDAL_FLUX)
+	end
+	local record = profile.records[planet]
+	if record <= 0 or seconds < record then
+		profile.records[planet] = seconds
+	end
 	profile.cores += cores
 	profile.coresEver += cores
 	profile.launches[planet] += 1
@@ -1208,20 +1291,29 @@ function Session.launch(self: Session): (boolean, any)
 	end
 	profile.last[tostring(planet)] = self.factory:encode()
 	self:addXp(600 * planet)
+	count(self, "launch", 1)
+	self:help("launch")
 	touch(self, "cores", "rocket", "stats", "quest", "travel", "blueprints")
 	return true, {
 		planet = planet,
 		cores = cores,
 		first = first,
-		seconds = profile.run.seconds,
+		seconds = seconds,
+		record = record, -- the best time before this one, 0 when there was none
+		medal = newMedal,
+		flight = Flights.of(profile).id,
+		ly = Goals.addLy(self :: any, Rewards.LAUNCH_LY),
 		earned = profile.run.earned,
 		newGalaxy = planet == #Planets.list,
 	}
 end
 
 -- Leaves for another planet after a launch. Credits, buildings, storage and land start over.
-function Session.travel(self: Session, planet: any): (boolean, any)
+-- plan = the flight plan for the new run
+function Session.travel(self: Session, planet: any, plan: any): (boolean, any)
 	local profile = self.profile
+	local from = profile.planet
+	local flight = Flights.byId[if type(plan) == "string" then plan else "classic"]
 	if not profile.rocket.launched then
 		return false, "Launch a rocket first"
 	end
@@ -1238,6 +1330,10 @@ function Session.travel(self: Session, planet: any): (boolean, any)
 	elseif not whole(planet, 1, #Planets.list) or planet > profile.best then
 		return false, "You have not unlocked that planet"
 	end
+	if not flight or Flights.locked(profile, flight, planet) then
+		flight = Flights.byId.classic
+	end
+	profile.flight = flight.id
 	profile.planet = planet
 	profile.credits = Economy.startCredits(planet, profile.galaxy, profile.perks)
 	profile.land = 1
@@ -1268,10 +1364,18 @@ function Session.travel(self: Session, planet: any): (boolean, any)
 	if self.passes.builder_drones and profile.last[tostring(planet)] then
 		profile.plan = profile.last[tostring(planet)]
 	end
+	for i, ship in profile.scouts do
+		if ship.to ~= "" and ship.back == 0 then
+			-- was still loading things from the old planet
+			profile.scouts[i] = Explore.newScouts()[1]
+		end
+	end
+	Goals.travelled(self :: any, from, planet)
 	touch(
-		self, "credits", "cores", "land", "stock", "contracts", "research", "rocket", "quest", "travel", "surge", "plan"
+		self, "credits", "cores", "land", "stock", "contracts", "research", "rocket", "quest", "travel", "surge", "plan",
+		"scouts"
 	)
-	self:tell("travel", { planet = planet, galaxy = profile.galaxy })
+	self:tell("travel", { planet = planet, galaxy = profile.galaxy, flight = flight.id })
 	return true, { planet = planet, galaxy = profile.galaxy }
 end
 
@@ -1352,7 +1456,7 @@ end
 -- Rewards -----------------------------------------------------------------------------
 
 local function today(self: Session): number
-	return math.floor(self.env.now() / DAY)
+	return Calendar.day(self.env.now())
 end
 
 function Session.dailyReady(self: Session): boolean
@@ -1431,11 +1535,123 @@ function Session.redeem(self: Session, text: any): (boolean, any)
 	return true, self:give(reward)
 end
 
+-- Tasks, voyage, relics and scouts (the rules are in Goals.luau and Explore.luau) --------
+
+function Session.claimTask(self: Session, weekly: any, i: any): (boolean, any)
+	return Goals.claim(self :: any, weekly, i)
+end
+
+function Session.swapTask(self: Session, i: any): (boolean, any)
+	return Goals.swap(self :: any, i)
+end
+
+function Session.claimStop(self: Session): (boolean, any)
+	return Goals.claimStop(self :: any)
+end
+
+function Session.sendScout(self: Session, ship: any, trip: any): (boolean, any)
+	local ok, why = Explore.send(self :: any, ship, trip)
+	if ok then
+		useStock(self)
+	end
+	return ok, why
+end
+
+function Session.recallScout(self: Session, ship: any): (boolean, any)
+	return Explore.recall(self :: any, ship)
+end
+
+function Session.collectScout(self: Session, ship: any): (boolean, any)
+	local ok, result = Explore.collect(self :: any, ship)
+	if ok then
+		table.insert(self.changes, { "fleet", self:fleet() })
+	end
+	return ok, result
+end
+
+-- Where the scout ships are, for the other players: { trip or "", back } for each ship
+function Session.fleet(self: Session): { { any } }
+	local out = {}
+	for i, ship in self.profile.scouts do
+		out[i] = { if ship.back > 0 then ship.to else "", ship.back }
+	end
+	return out
+end
+
+-- The Nova burst: the same reward for everybody on the server.
+function Session.nova(self: Session, players: number): any
+	return self:give({ boost = Nova.minutes(players), flux = Nova.FLUX, ly = Nova.LY })
+end
+
+-- Hearts for other factories, invites and coming back -------------------------------------
+
+-- Can this player still give a heart to that owner today?
+function Session.canHeart(self: Session, userId: number): boolean
+	local given = self.profile.given
+	return given.day ~= today(self) or #given.ids < Rewards.HEARTS_A_DAY and not table.find(given.ids, userId)
+end
+
+-- Gives a heart to somebody else's factory. The server tells the owner.
+function Session.giveHeart(self: Session, userId: number): (boolean, any)
+	if not self:canHeart(userId) then
+		return false, if table.find(self.profile.given.ids, userId)
+			then "They already got your heart today"
+			else "No hearts left. You get new ones tomorrow!"
+	end
+	local given = self.profile.given
+	if given.day ~= today(self) then
+		given.day = today(self)
+		given.ids = {}
+	end
+	table.insert(given.ids, userId)
+	self.profile.stats.hearts += 1
+	touch(self, "stats", "hearts")
+	return true, self:give(Rewards.heartGiven)
+end
+
+function Session.gotHeart(self: Session, from: string)
+	self.profile.stats.loved += 1
+	touch(self, "stats")
+	self:tell("loved", { from = from, reward = self:give(Rewards.heartGot), total = self.profile.stats.loved })
+end
+
+-- The first visit of somebody who followed a friend's invite.
+function Session.wasInvited(self: Session, friend: string)
+	if not self.profile.flags.invited then
+		self.profile.flags.invited = true
+		self:tell("invited", { friend = friend, reward = self:give(Rewards.invited) })
+	end
+end
+
+-- n more friends joined through this player's invites.
+function Session.didInvite(self: Session, n: number)
+	n = math.min(n, Rewards.INVITES - self.profile.stats.invites)
+	if n > 0 then
+		self.profile.stats.invites += n
+		touch(self, "stats")
+		local reward: any = {}
+		for _ = 1, n do
+			Rewards.merge(reward, self:give(Rewards.inviter))
+		end
+		self:tell("inviter", { count = n, reward = reward })
+	end
+end
+
+function Session.claimComeback(self: Session): (boolean, any)
+	if self.profile.back <= 0 then
+		return false, "Nothing to collect"
+	end
+	self.profile.back = 0
+	touch(self, "offline")
+	return true, self:give(Rewards.comeback)
+end
+
 -- Offline earnings ----------------------------------------------------------------------
 
 function Session.offlineRules(self: Session): (number, number)
 	local night = self.profile.perks.night or 0
-	local rate = Config.OFFLINE_RATE + Perks.value(self.profile.perks, "night") / 100
+	local bonus = Perks.value(self.profile.perks, "night") + Relics.bonus(self.profile.relics, "night")
+	local rate = Config.OFFLINE_RATE + bonus / 100
 	local hours = Config.OFFLINE_HOURS + night
 	if self.passes.night_shift then
 		rate = math.max(1, rate)
@@ -1449,6 +1665,10 @@ function Session.offlineEarnings(self: Session)
 	local now = self.env.now()
 	local away = now - profile.lastSeen
 	profile.lastSeen = now
+	if away >= Rewards.COMEBACK_DAYS * Calendar.DAY then
+		profile.back = away // Calendar.DAY
+		touch(self, "offline")
+	end
 	if away < 120 or profile.rate <= 0 or profile.rocket.launched then
 		return
 	end
@@ -1777,8 +1997,12 @@ local function everySecond(self: Session)
 		touch(self, "rewards")
 	end
 	gifts.seconds += 1
+	Goals.refresh(self :: any)
+	Explore.newDay(self :: any, day)
+	Explore.arrivals(self :: any, false)
 	if self.seconds % 60 == 0 then
 		profile.stats.minutes += 1
+		count(self, "play", 1)
 		if self.income > 0 then
 			self:addXp(8)
 		end
@@ -1786,6 +2010,9 @@ local function everySecond(self: Session)
 	elseif self.seconds % 10 == 0 then
 		touch(self, "stats") -- what was earned and made goes up all the time
 		self:checkGoals()
+	end
+	if self.seconds % 20 == 0 then
+		touch(self, "scouts") -- what they need changes with the factory
 	end
 
 	checkQuest(self)

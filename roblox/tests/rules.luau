@@ -404,7 +404,7 @@ do
 	pass(s, 5)
 	check("no contracts at the start", #s.profile.offers == 0 and not s:contractsOpen())
 	check("no new offers before the board opens", s:rerollOffers() == false and s.profile.flux == 25, s.profile.flux)
-	while s.profile.level < Session.CONTRACT_LEVEL do
+	while s.profile.level < Rules.CONTRACT_LEVEL do
 		s:addXp(100)
 	end
 	s:receive("iron_ore", 5)

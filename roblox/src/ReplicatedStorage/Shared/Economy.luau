@@ -77,13 +77,14 @@ function Economy.researchItems(node: Research.Node, perks: Owned): { [string]: n
 end
 
 -- Rocket parts for each stage. Every launch from the same planet needs 30% more.
-function Economy.rocketNeeds(planet: number, launches: number, galaxy: number, perks: Owned): { { [string]: number } }
-	local scale = (1 + 0.3 * launches) * (1 + 0.5 * galaxy) * (1 - Perks.value(perks, "rocketeer") / 100)
+-- parts = what the flight plan multiplies them by
+function Economy.rocketNeeds(planet: number, launches: number, galaxy: number, perks: Owned, parts: number?): { { [string]: number } }
+	local scale = (1 + 0.3 * launches) * (1 + 0.5 * galaxy) * (1 - Perks.value(perks, "rocketeer") / 100) * (parts or 1)
 	local out = {}
 	for i, stage in Planets.list[planet].rocket.stages do
 		local needs = {}
 		for id, n in stage.items do
-			needs[id] = math.max(1, math.ceil(n * scale))
+			needs[id] = math.max(1, math.ceil(n * scale - 1e-6))
 		end
 		out[i] = needs
 	end
@@ -102,6 +103,12 @@ function Economy.startCredits(planet: number, galaxy: number, perks: Owned): num
 			* Economy.GALAXY_COST ^ math.min(galaxy, Economy.GALAXY_MAX)
 			* (1 + Perks.value(perks, "headstart") / 100)
 	)
+end
+
+-- What so many minutes of income are worth. Somebody without an income yet gets a little anyway.
+function Economy.minutes(n: number, rate: number, planet: number, galaxy: number): number
+	local least = Economy.startCredits(planet, galaxy, {}) / 5
+	return Economy.round(math.max(rate * 60, least) * n)
 end
 
 return Economy

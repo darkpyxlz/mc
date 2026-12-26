@@ -7,6 +7,8 @@ local Economy = require("@game/ReplicatedStorage/Shared/Economy")
 local Planets = require("@game/ReplicatedStorage/Shared/Planets")
 local Research = require("@game/ReplicatedStorage/Shared/Research")
 local Rules = require("@game/ReplicatedStorage/Shared/Rules")
+local Explore = require("@game/ServerScriptService/Server/Explore")
+local Goals = require("@game/ServerScriptService/Server/Goals")
 local Session = require("@game/ServerScriptService/Server/Session")
 
 local Cheats = {}
@@ -75,8 +77,38 @@ function Cheats.run(s: Session.Session, name: any, value: any): (boolean, any)
 			s:tell("bought", { product = value, reward = reward })
 		end
 	elseif name == "day" then
+		-- everything that starts again tomorrow
 		profile.daily.day = 0
+		profile.tasks.day = 0
+		profile.dig.day = 0
+		profile.given.day = 0
 		s.dirty.rewards = true
+		s.dirty.hearts = true
+	elseif name == "tasks" then
+		for _, state in { profile.tasks, profile.weekly } do
+			for _, task in state.list do
+				task.got = task.goal
+			end
+		end
+		s.dirty.tasks = true
+	elseif name == "voyage" then
+		Goals.addLy(s :: any, 500)
+	elseif name == "relic" then
+		s:tell("relic", s:give({ relic = value or "dig" }))
+	elseif name == "scouts" then
+		-- loading ships leave, flying ships arrive
+		for _, ship in profile.scouts do
+			if ship.back > 0 then
+				ship.back = s.env.now()
+			elseif ship.to ~= "" then
+				Explore.load(s :: any, ship.item, ship.n)
+			end
+		end
+		s.dirty.scouts = true
+	elseif name == "back" then
+		profile.back = 5
+		profile.away = 5 * 86400
+		s.dirty.offline = true
 	elseif name == "gifts" then
 		profile.gifts.seconds += 30 * 60
 		s.dirty.rewards = true

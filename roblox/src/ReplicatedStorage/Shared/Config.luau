@@ -86,6 +86,10 @@ Config.AD_PLACEMENT_ID = 0
 -- Offer Roblox Plus in the shop. Roblox pays you when someone subscribes in your game.
 Config.OFFER_ROBLOX_PLUS = true
 
+-- "Your scout is back!" notifications for players of 13 and older who ask for them.
+-- Make the text on create.roblox.com and paste its ID here ("" = off). SETUP.md has the steps.
+Config.NOTIFY_SCOUT = ""
+
 -- Badges: create them on create.roblox.com and paste the IDs.
 Config.badges = {
 	welcome = { id = 0, name = "Welcome, Engineer", desc = "Join the game for the first time." },
@@ -96,6 +100,9 @@ Config.badges = {
 	nyx = { id = 0, name = "Starlift", desc = "Launch the Starlifter from Nyx." },
 	meteor = { id = 0, name = "Catch a Falling Star", desc = "Collect a meteor." },
 	millionaire = { id = 0, name = "Millionaire", desc = "Earn 1,000,000 credits." },
+	voyager = { id = 0, name = "Voyager", desc = "Reach the last stop of a voyage." },
+	curator = { id = 0, name = "Curator", desc = "Find all 40 relics." },
+	nova = { id = 0, name = "Together We Shine", desc = "Be there when the Nova bursts." },
 } :: { [string]: any }
 
 -- Codes players can type in the Rewards window. Codes are not case sensitive.

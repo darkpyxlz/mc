@@ -5,6 +5,7 @@ local GuiService = game:GetService("GuiService")
 
 local Cosmetics = require("@game/ReplicatedStorage/Shared/Cosmetics")
 local Format = require("@game/ReplicatedStorage/Shared/Format")
+local Relics = require("@game/ReplicatedStorage/Shared/Relics")
 local Audio = require("../Audio")
 local State = require("../State")
 local Kit = require("./Kit")
@@ -91,9 +92,31 @@ function Toasts.error(text: string)
 	Toasts.show(text, C.red, "⚠️")
 end
 
--- { credits, flux, boost, cosmetic, cores } as a list of short texts with a colour
+-- { credits, flux, boost, ly, cores, cosmetic(s), relic(s) } as a list of short texts with a colour
 function Toasts.rewardChips(reward: any): { { any } }
 	local out = {}
+	local function relic(found: any)
+		local def = Relics.byId[found.id]
+		table.insert(out, { `{def.icon} {def.name}`, Relics.setById[def.set].color })
+	end
+	local function cosmetic(id: string)
+		local item = Cosmetics.byId[id]
+		if item then
+			table.insert(out, { `🎨 {item.name} {(Cosmetics.kindNames :: any)[item.kind]}`, C.pink })
+		end
+	end
+	if reward.relic then
+		relic(reward.relic)
+	end
+	for _, found in reward.relics or {} do
+		relic(found)
+	end
+	if reward.cosmetic then
+		cosmetic(reward.cosmetic)
+	end
+	for _, id in reward.cosmetics or {} do
+		cosmetic(id)
+	end
 	if reward.cores then
 		table.insert(out, { `⭐ {Format.short(reward.cores)}`, C.violet })
 	end
@@ -106,11 +129,8 @@ function Toasts.rewardChips(reward: any): { { any } }
 	if reward.boost then
 		table.insert(out, { `⚡ 2x for {reward.boost} min`, C.yellow })
 	end
-	if reward.cosmetic then
-		local item = Cosmetics.byId[reward.cosmetic]
-		if item then
-			table.insert(out, { `🎨 {item.name} {(Cosmetics.kindNames :: any)[item.kind]}`, C.pink })
-		end
+	if reward.ly then
+		table.insert(out, { `💫 {Format.short(reward.ly)}`, C.blue })
 	end
 	return out
 end

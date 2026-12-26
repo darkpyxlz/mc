@@ -3,6 +3,7 @@
 -- parts, and only parts that changed are sent. false stands for "nothing" (nil is lost in sending).
 
 local Factory = require("@game/ReplicatedStorage/Shared/Factory")
+local Explore = require("@game/ServerScriptService/Server/Explore")
 local Session = require("@game/ServerScriptService/Server/Session")
 
 type Session = Session.Session
@@ -64,6 +65,9 @@ local parts: { [string]: (Session) -> { [string]: any } } = {
 			galaxy = s.profile.galaxy,
 			best = s.profile.best,
 			launches = s.profile.launches,
+			flight = s.profile.flight,
+			medals = s.profile.medals,
+			records = s.profile.records,
 		}
 	end,
 	blueprints = function(s)
@@ -93,7 +97,22 @@ local parts: { [string]: (Session) -> { [string]: any } } = {
 		}
 	end,
 	offline = function(s)
-		return { offline = s:offlineOffer() or false }
+		return { offline = s:offlineOffer() or false, back = s.profile.back }
+	end,
+	tasks = function(s)
+		return { tasks = s.profile.tasks, weekly = s.profile.weekly }
+	end,
+	voyage = function(s)
+		return { voyage = s.profile.voyage }
+	end,
+	relics = function(s)
+		return { relics = s.profile.relics, dig = s.profile.dig }
+	end,
+	scouts = function(s)
+		return { scouts = s.profile.scouts, scoutOffers = Explore.offers(s :: any) }
+	end,
+	hearts = function(s)
+		return { given = s.profile.given }
 	end,
 	shop = function(s)
 		return { passes = s.passes, bought = s.profile.bought }
@@ -111,7 +130,7 @@ local parts: { [string]: (Session) -> { [string]: any } } = {
 
 -- seconds between two sends of the same part
 local EVERY: { [string]: number } = {
-	credits = 0.2, stats = 2, seen = 2, stock = 1, level = 0.5, surge = 0.5, plan = 1,
+	credits = 0.2, stats = 2, seen = 2, stock = 1, level = 0.5, surge = 0.5, plan = 1, tasks = 0.7,
 }
 
 function View.all(session: Session): { [string]: any }

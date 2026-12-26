@@ -131,7 +131,8 @@ local function refreshBadges()
 	end
 	setBadge("galaxy", perks)
 	local core = 0
-	if me.land < 5 and Economy.landCost(me.land + 1, me.planet, me.galaxy) <= me.credits then
+	local land = Rules.nextLand(me, me.passes.mega_island == true)
+	if land and Economy.landCost(land, me.planet, me.galaxy) <= me.credits then
 		core += 1
 	end
 	if me.uplink < Economy.UPLINK_MAX and Economy.uplinkCost(me.uplink, me.planet, me.galaxy) <= me.credits * 0.5 then
@@ -399,7 +400,7 @@ local function bottomRow()
 		local left = State.left("surgeLeft")
 		local running = left > 0
 		local full = me.surge >= 100
-		local lasts = Rules.SURGE_SECONDS + Perks.value(me.perks, "surge")
+		local lasts = Rules.surgeSeconds(me)
 		Kit.tween(fill, 0.25, { Size = UDim2.fromScale(1, if running then math.clamp(left / lasts, 0, 1) else me.surge / 100) })
 		words.Text = if running then `{math.ceil(left)}s` elseif full then "READY!" else `{math.floor(me.surge)}%`
 		bolt.Text = if running then "🔥" else "⚡"

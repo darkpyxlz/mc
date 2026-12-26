@@ -1,5 +1,5 @@
 --!strict
--- Daily rewards, playtime gifts, achievements and player titles.
+-- Daily rewards, playtime gifts, achievements, presents and player titles.
 -- minutes = that many minutes of your own income (so rewards stay useful all game long)
 
 local Rewards = {}
@@ -26,6 +26,23 @@ Rewards.gifts = {
 	{ at = 90, flux = 50, boost = 15 },
 } :: { { [string]: number } }
 
+-- For coming back after three days or more.
+Rewards.comeback = { flux = 30, minutes = 20, boost = 30 } :: any
+Rewards.COMEBACK_DAYS = 3
+
+-- When somebody joins for the first time through a friend's invite, both get something.
+Rewards.invited = { flux = 30, boost = 30 } :: any -- the new player
+Rewards.inviter = { flux = 50, boost = 15 } :: any -- the friend, for each new player
+Rewards.INVITES = 20 -- at most
+
+-- Giving a heart to a factory: for the giver, and for the owner.
+Rewards.heartGiven = { flux = 1, ly = 5 } :: any
+Rewards.heartGot = { flux = 2 } :: any
+Rewards.HEARTS_A_DAY = 5
+
+-- Light-years for a launch.
+Rewards.LAUNCH_LY = 100
+
 export type Achievement = { id: string, name: string, icon: string, text: string, stat: string, goals: { number }, flux: { number } }
 
 local function a(id, name, icon, text, stat, goals, flux): Achievement
@@ -46,6 +63,12 @@ Rewards.achievements = {
 	a("loyal", "Regular", "📅", "Claim %s daily rewards", "dailies", { 3, 10, 30, 100 }, { 20, 60, 150, 400 }),
 	a("upgrader", "Overkill", "🔧", "Upgrade machines %s times", "upgrades", { 10, 100, 1000 }, { 15, 60, 200 }),
 	a("time", "Night Owl", "⏰", "Play for %s minutes", "minutes", { 60, 600, 3000 }, { 20, 100, 300 }),
+	a("tasks", "On a Mission", "🎯", "Finish %s daily tasks", "tasks", { 5, 30, 100, 300 }, { 15, 50, 120, 300 }),
+	a("relics", "Treasure Hunter", "🏺", "Find %s relics", "relics", { 5, 20, 60, 120 }, { 15, 50, 150, 400 }),
+	a("scouts", "Mission Control", "🛸", "Welcome back %s scouts", "scouts", { 3, 25, 100, 300 }, { 15, 50, 120, 300 }),
+	a("medals", "Test Pilot", "🎖️", "Earn %s flight medals", "medals", { 3, 10, 25, 45 }, { 30, 100, 250, 600 }),
+	a("nova", "Star Lighter", "☀️", "Give the Nova %s sparks", "nova", { 50, 1000, 10000 }, { 15, 60, 200 }),
+	a("friendly", "Good Neighbour", "💖", "Give hearts to %s factories", "hearts", { 3, 20, 100 }, { 15, 50, 150 }),
 } :: { Achievement }
 
 Rewards.titles = {
@@ -70,6 +93,19 @@ function Rewards.title(level: number): (string, number)
 		end
 	end
 	return name, color
+end
+
+-- Adds a reward that was paid to a sum, to show several at once:
+-- { credits, flux, boost, ly, relics = { ... }, cosmetics = { ... } }
+function Rewards.merge(into: any, got: any)
+	for key, value in got do
+		if type(value) == "number" then
+			into[key] = (into[key] or 0) + value
+		elseif key == "relic" or key == "cosmetic" then
+			into[key .. "s"] = into[key .. "s"] or {}
+			table.insert(into[key .. "s"], value)
+		end
+	end
 end
 
 -- XP needed to go from this level to the next
