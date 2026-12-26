@@ -86,6 +86,21 @@ local function onIsland(client, index)
 end
 check("character on the island", character and onIsland(a, 1))
 
+-- the owner restarts the server for an update
+local function said(words)
+	for _, message in a.pushed do
+		if message[1] == "say" and string.find(message[2], words, 1, true) then
+			return true
+		end
+	end
+	return false
+end
+Engine.fire(server.game, "ServerRestartScheduled", { UnixTimestamp = 1.75e9 + Engine.now + 180 }, Engine.Enum.CloseReason.DeveloperUpdate, {})
+Engine.run(1)
+check("players hear about a restart", said("restarts in 3 minutes") and not said("in a minute"), #a.pushed)
+Engine.run(125, 0.1)
+check("and once more just before", said("restarts in a minute"), #a.pushed)
+
 local Planets = server.require("src/ReplicatedStorage/Shared/Planets.luau")
 local patch = Planets.list[1].patches[1]
 local before = hello.me.credits

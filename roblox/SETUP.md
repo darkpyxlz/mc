@@ -19,7 +19,7 @@ The game was tested by automatic players in a stand-in for the Roblox engine, no
 - [ ] Test tools > Demo factory: machines run, and it stays smooth
 - [ ] Test tools > Deliver parts a few times, then launch the rocket and travel to planet 2
 - [ ] Test tools > Levels twice, then open **Today** and **Explore**. Try Finish tasks, Hurry scouts and Find a relic: tasks can be collected, a scout goes and comes back, and the relic stands in the museum in front of your island
-- [ ] Menu > Photo mode takes a picture and everything is normal afterwards
+- [ ] Menu > Photo mode takes a picture, **Share** opens Roblox's window for sending it, and everything is normal afterwards
 - [ ] The Shop opens and shows every pass and product
 - [ ] If you have a controller (or with Studio's Controller Emulator): the buttons listed at the bottom right do what they say
 - [ ] After publishing (step 2): leave, join again, and your progress is still there
@@ -39,6 +39,14 @@ To let friends try it before it is public: **File > Invite early testers**. You 
 Saving works by itself in the published game. Studio only saves if you switch on **Enable Studio Access to API Services** under **Security**; leave that off once real players have progress.
 
 The thumbnails are drawn from the game's own models by my preview tool. They are good enough to start with, but real screenshots from the game are better, so replace them when you can.
+
+### Update a game you have already published
+
+1. **Keep your IDs.** If your shop is already set up, the numbers are in the `Config` script of your published game (**ReplicatedStorage > Shared > Config**), and the new file does not have them. Open both in Studio and copy them over, or the shop will be empty.
+2. Open the new `StarliftFactory.rbxl`, choose **File > Publish As**, click your game, choose its start place, then **Overwrite**.
+3. Servers that are running keep the old version until the last player leaves. To move everybody at once: Creator Dashboard, your game, **Configurations > Server management**, choose the place, **Restart Servers**, with **Restart only servers with outdated versions** and a delay of a few minutes. The game tells players about it.
+
+Players keep their progress. A test opens saves made with the very first version, and nothing may be missing.
 
 ## 3. Turn on the shop
 

@@ -29,7 +29,7 @@ extra=()
 if command -v node >/dev/null; then extra+=("setup"); else echo "– setup: not run, there is no node"; fi
 if command -v "$ROJO" >/dev/null; then extra+=("place"); else echo "– place: not run, there is no rojo"; fi
 printf '%s\n' "play pc" "play pad" "play phone" "weight" "server" "client" "screens pc" "screens big" "screens phone" "screens tablet" \
-	"together" "daily" "friends" "factory" "rules" "goals" "ground" "prices" "format" "data" "${extra[@]}" \
+	"together" "daily" "friends" "oldsaves" "factory" "rules" "goals" "ground" "prices" "format" "data" "${extra[@]}" \
 	| xargs -P 4 -I{} bash -c 'run {}'
 [ ! -e "$out/bad" ]
 status=$?

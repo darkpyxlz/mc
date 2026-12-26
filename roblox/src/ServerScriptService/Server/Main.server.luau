@@ -1171,6 +1171,22 @@ game:BindToClose(function()
 	end
 end)
 
+-- The owner has published an update and restarts the servers with a delay. Players hear about it
+-- in time, and again just before; Roblox then brings everybody to the new version.
+game.ServerRestartScheduled:Connect(function(at: DateTime)
+	local function say()
+		local minutes = math.max(1, math.floor((at.UnixTimestamp - os.time()) / 60 + 0.5))
+		local when = if minutes == 1 then "in a minute" else `in {minutes} minutes`
+		broadcast({ "say", `🔄 This server restarts {when}. Your factory is saved!`, 0x4FC3FF })
+	end
+	say()
+	local rest = at.UnixTimestamp - os.time() - 60
+	if rest > 60 then
+		task.wait(rest)
+		say()
+	end
+end)
+
 Boards.start(function()
 	broadcast({ "boards", Boards.rows })
 end)

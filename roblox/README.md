@@ -95,4 +95,4 @@ rojo build -o StarliftFactory.rbxl
 tests/all.sh
 ```
 
-The tests include an automatic player that goes from the first rock to the second planet with a mouse, with touch and with a controller. They also check every window on four screen sizes, and play with two people on one server. They run in the stand-in, so they do not replace trying the game in Studio.
+The tests include an automatic player that goes from the first rock to the second planet with a mouse, with touch and with a controller. They also check every window on four screen sizes, play with two people on one server, and open saves of the first version, so no update costs players their progress. They run in the stand-in, so they do not replace trying the game in Studio.
