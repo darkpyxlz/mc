@@ -183,7 +183,10 @@ r = await run([...GAME, 'badges'])
 check(r.code === 0 && roblox.badges.length === 5 && r.text.includes('tomorrow'), `stops after the 5 free badges: ${r.text}`)
 roblox.free = 5
 r = await run([...GAME, 'badges'])
-check(r.code === 0 && roblox.badges.length === 8, 'makes the other badges the next day')
+check(r.code === 0 && roblox.badges.length === 10, 'makes five more badges the next day')
+roblox.free = 5
+r = await run([...GAME, 'badges'])
+check(r.code === 0 && roblox.badges.length === 11, 'and the last one on the third day')
 const badges = ids('badges')
 for (const row of roblox.badges) check(badges[row.name] === row.id && row.cost === '0' && row.icon && row.from === '1', `badge ${row.name}`)
 

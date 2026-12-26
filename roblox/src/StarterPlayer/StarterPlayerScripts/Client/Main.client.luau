@@ -142,7 +142,7 @@ function notes.stage(data: any)
 	local stage = State.planet().rocket.stages[data.stage]
 	Toasts.big({
 		title = `{stage.name} finished!`, text = if data.done >= data.total then "The rocket is ready to launch!" else `{data.done} of {data.total} stages done`,
-		icon = "🚀", color = C.red, sound = "stage", seconds = 2.4,
+		icon = "🚀", color = C.red, sound = "stage", seconds = 2.4, passing = true,
 	})
 end
 

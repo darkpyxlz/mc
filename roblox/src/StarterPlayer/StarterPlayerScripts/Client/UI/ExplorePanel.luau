@@ -43,9 +43,10 @@ local function shipCard(parent: any, i: number, updates: Kit.Updates)
 	local icon = new("TextLabel", { TextSize = 40, Size = UDim2.fromOffset(62, 54), Position = UDim2.fromOffset(4, 6), Parent = card })
 	Kit.title(def.name, 20, { Size = UDim2.new(1, -76, 0, 24), Position = UDim2.fromOffset(68, 10), TextXAlignment = LEFT, Parent = card })
 	local text = new("TextLabel", { Font = Kit.BOLD, TextSize = 13, TextColor3 = C.sub, Size = UDim2.new(1, -76, 0, 18), Position = UDim2.fromOffset(68, 36), TextXAlignment = LEFT, TextTruncate = Enum.TextTruncate.AtEnd, Parent = card })
-	local bar = Kit.bar({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 66), color = C.cyan, size = 13, Parent = card })
+	local hint = Kit.text("", 14, { Name = "Hint", Size = UDim2.new(1, -28, 0, 56), Position = UDim2.fromOffset(14, 64), Parent = card })
+	local bar = Kit.bar({ Size = UDim2.new(1, -24, 0, 20), Position = UDim2.fromOffset(12, 60), color = C.cyan, size = 13, Parent = card })
 	local button = Kit.button({
-		size = 17, color = C.green, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -8), Size = UDim2.new(1, -24, 0, 44), Parent = card,
+		size = 17, color = C.green, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -6), Size = UDim2.new(1, -24, 0, 42), Parent = card,
 		on = function(self)
 			local state = Scouts.state(State.me.scouts[i], State.now())
 			if state == "home" then
@@ -67,10 +68,13 @@ local function shipCard(parent: any, i: number, updates: Kit.Updates)
 		button.root.Visible = state == "loading" or state == "home"
 		stroke.Color = Kit.color(if state == "home" then C.green elseif trip then trip.color else C.line)
 		stroke.Thickness = if state == "home" then 3 else 1.5
+		hint.Text = ""
 		if state == "locked" then
-			text.Text = if def.launches == 1 then "Joins you after your first launch" else `Joins you after {def.launches} launches`
+			text.Text = "Not here yet"
+			hint.Text = if def.launches == 1 then "Joins you after your first launch." else `Joins you after {def.launches} launches.\nYou have {State.me.stats.launches}.`
 		elseif state == "free" then
-			text.Text = "Ready to fly. Pick a trip!"
+			text.Text = "Ready to fly"
+			hint.Text = "Pick a trip below. It flies on while you are away."
 		elseif state == "loading" then
 			text.Text = `{trip.name}: loading {Items.name(ship.item)}`
 			bar:set(ship.got / ship.n, `{Format.short(ship.got)} / {Format.short(ship.n)}`)
@@ -160,18 +164,18 @@ function pages.scouts(page: any, updates: Kit.Updates)
 		locked.Visible = not open
 		list.Visible = open
 	end)
-	local ships = new("Frame", { Name = "Ships", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 148), LayoutOrder = 1, _list = { "x", 10, "left", "top" }, Parent = list })
+	local ships = new("Frame", { Name = "Ships", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 134), LayoutOrder = 1, _list = { "x", 10, "left", "top" }, Parent = list })
 	for i in Scouts.ships do
 		shipCard(ships, i, updates)
 	end
 	Kit.text("A scout takes supplies out of what you deliver to the Core, then it flies. When it is back it waits for you, for as long as you like.", 14, {
-		Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 2, Parent = list,
+		Size = UDim2.new(1, 0, 0, 22), LayoutOrder = 4, Parent = list,
 	})
 	local trips = new("Frame", { Name = "Trips", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 228), LayoutOrder = 3, _list = { "x", 10, "left", "top" }, Parent = list })
 	for i in Scouts.trips do
 		tripCard(trips, i, updates)
 	end
-	local ask = Kit.card({ Name = "Notify", Size = UDim2.new(1, 0, 0, 58), LayoutOrder = 4, Visible = false, Parent = list })
+	local ask = Kit.card({ Name = "Notify", Size = UDim2.new(1, 0, 0, 58), LayoutOrder = 5, Visible = false, Parent = list })
 	new("TextLabel", { Text = "🔔", TextSize = 28, Size = UDim2.fromOffset(54, 58), Parent = ask })
 	Kit.text("Want a message from Roblox when a ship is back? One a day at most, and you can turn it off at any time.", 14, { Size = UDim2.new(1, -230, 1, 0), Position = UDim2.fromOffset(56, 0), TextXAlignment = LEFT, Parent = ask })
 	Kit.button({ text = "Yes please", size = 16, color = C.blue, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(150, 42), Parent = ask, on = function()

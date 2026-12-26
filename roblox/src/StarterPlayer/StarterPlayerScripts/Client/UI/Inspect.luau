@@ -146,7 +146,7 @@ local function build(body: any, window: any): (any?) -> ()
 					Kit.title(if open then name else `🔒 {name}`, 16, {
 						Size = UDim2.fromOffset(150, 22), Position = UDim2.fromOffset(12, 10), TextXAlignment = Enum.TextXAlignment.Left, Parent = face, ZIndex = 3,
 					})
-					Kit.text(recipeText(recipe, Buildings.mk[e.mk].speed), 13, {
+					Kit.text(recipeText(recipe, Buildings.mk[e.mk].speed) .. (if State.isGood(recipe.main) then "  📈 +50%" else ""), 13, {
 						Name = "Rate", Size = UDim2.fromOffset(150, 18), Position = UDim2.fromOffset(12, 36), TextXAlignment = Enum.TextXAlignment.Left, Parent = face, ZIndex = 3,
 					})
 					local row = recipeRow(face, recipe, 52)

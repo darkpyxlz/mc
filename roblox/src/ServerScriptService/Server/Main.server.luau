@@ -890,7 +890,7 @@ if STUDIO then
 			dropFor(record, value or "meteor")
 			return true, nil
 		elseif name == "nova" then
-			nova:add(record.player.DisplayName, Nova.goal(playersIn()))
+			nova:add(record.player.DisplayName, Nova.goal(playersIn()) * (if type(value) == "number" then value else 1))
 			return true, nil
 		elseif name == "party" then
 			startParty(1, record.player.DisplayName)

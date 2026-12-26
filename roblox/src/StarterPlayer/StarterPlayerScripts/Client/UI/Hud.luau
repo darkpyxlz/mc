@@ -21,6 +21,7 @@ local Build = require("../Build")
 local Net = require("../Net")
 local State = require("../State")
 local Kit = require("./Kit")
+local RewardsPanel = require("./RewardsPanel")
 local Toasts = require("./Toasts")
 local Windows = require("./Windows")
 
@@ -112,29 +113,12 @@ local function refreshMenu(first: boolean)
 	end
 end
 
-function Hud.rewardsReady(): number
-	local me = State.me
-	local n = if me.dailyReady then 1 else 0
-	for i, gift in Rewards.gifts do
-		if State.playedToday() >= gift.at * 60 and not table.find(me.gifts.claimed, i) then
-			n += 1
-		end
-	end
-	for _, a in Rewards.achievements do
-		local tier = (me.achievements[a.id] or 0) + 1
-		if a.goals[tier] and (me.stats[a.stat] or 0) >= a.goals[tier] then
-			n += 1
-		end
-	end
-	return n
-end
-
 -- Red dots: things that can be done right now.
 local function refreshBadges()
 	local me = State.me
 	badges.today(Rules.waiting(me))
 	badges.explore(State.shipsHome())
-	badges.rewards(Hud.rewardsReady())
+	badges.rewards(RewardsPanel.ready("daily") + RewardsPanel.ready("gifts") + RewardsPanel.ready("achievements"))
 	local ready = 0
 	if not me.project then
 		for _, node in Research.list do
@@ -163,6 +147,9 @@ local function refreshBadges()
 		core += 1
 	end
 	badges.core(core)
+	for name in fresh do
+		badges[name](0) -- the sign "NEW" is enough
+	end
 end
 
 -- Building it ----------------------------------------------------------------------------------------
@@ -321,8 +308,8 @@ local function chips()
 		_list = { "y", 6, "right", "top" }, Parent = layer,
 	})
 	-- a tip for somebody who does not get on, on top of the others
-	tip = Kit.card({ Name = "Tip", Size = UDim2.fromOffset(284, 86), LayoutOrder = -1, _stroke = { C.yellow, 2, 0.1 }, Visible = false, Parent = list })
-	new("TextLabel", { Text = "💡", TextSize = 28, Size = UDim2.fromOffset(44, 86), Position = UDim2.fromOffset(2, 0), Parent = tip })
+	tip = Kit.card({ Name = "Tip", Size = UDim2.fromOffset(284, 72), LayoutOrder = -1, _stroke = { C.yellow, 2, 0.1 }, Visible = false, Parent = list })
+	new("TextLabel", { Text = "💡", TextSize = 28, Size = UDim2.fromOffset(44, 72), Position = UDim2.fromOffset(2, 0), Parent = tip })
 	Kit.text("", 14, { Name = "Words", TextColor3 = 0xFFFFFF, Size = UDim2.new(1, -56, 1, -12), Position = UDim2.fromOffset(46, 6), TextXAlignment = Enum.TextXAlignment.Left, Parent = tip })
 	local made: { [string]: { root: any, label: any } } = {}
 	-- on = what a tap does, for the few that can be tapped

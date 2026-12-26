@@ -86,7 +86,7 @@ local list: { any } = {
 		},
 	},
 	{
-		id = "fleet", name = "The Lost Fleet", icon = "⚓", color = 0x5C9BFF, source = "scout",
+		id = "fleet", name = "The Lost Fleet", icon = "⛵", color = 0x5C9BFF, source = "scout",
 		bonus = "scout", each = 5, unit = "%", text = "Scouts fly %s faster",
 		relics = {
 			{ "lucky_helmet", "Lucky Helmet", "⛑️", "Forty dents. Forty times lucky." },

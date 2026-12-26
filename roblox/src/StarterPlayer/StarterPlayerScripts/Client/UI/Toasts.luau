@@ -21,12 +21,20 @@ local stack: any = nil
 local showing: { { root: any, text: string, at: number } } = {}
 local order = 0
 local held = false
+-- passing = old news once a scene has begun, so it is not shown afterwards
+type Big = { title: string, text: string, icon: string, color: number, reward: any?, sound: string?, seconds: number?, passing: boolean? }
+local queue: { Big } = {}
 local busy = false -- a big moment is on the screen
 
 -- No messages during the launch scene. The big ones are shown afterwards.
 function Toasts.hold(on: boolean)
 	held = on
 	if on then
+		for i = #queue, 1, -1 do
+			if queue[i].passing then
+				table.remove(queue, i)
+			end
+		end
 		for _, toast in showing do
 			toast.root.Visible = false
 		end
@@ -193,9 +201,6 @@ end
 
 -- Big moments, one after the other -------------------------------------------------------------
 
-type Big = { title: string, text: string, icon: string, color: number, reward: any?, sound: string?, seconds: number? }
-local queue: { Big } = {}
-
 local function play(big: Big)
 	local tint = big.color
 	local root = new("Frame", {
@@ -255,7 +260,7 @@ function Toasts.sets(reward: any)
 end
 
 function Toasts.big(big: Big)
-	if #queue > 5 then
+	if #queue > 5 or held and big.passing then
 		return
 	end
 	table.insert(queue, big)

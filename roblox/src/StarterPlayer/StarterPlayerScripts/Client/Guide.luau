@@ -69,7 +69,7 @@ end
 -- More help with the first quests, for somebody who does not get on. Where the words depend on
 -- it: for fingers, for a mouse and for a controller.
 local TIPS: { string | { string } } = {
-	{ "Follow the arrow to the glowing rocks and tap them.", "Walk to the glowing rocks with W A S D, then click them.", "Walk to the glowing rocks, then press R2." },
+	{ "Follow the arrow to the glowing rocks and tap them.", "Walk to the glowing rocks with WASD, then click them.", "Walk to the glowing rocks, then press R2." },
 	{ "Tap BUILD, then Drill, then tap the iron rocks.", "Press B, click the Drill, then click the iron rocks.", "Press Y, choose the Drill, then press A on the iron rocks." },
 	{ "Pick the Belt and drag with your finger from the Drill to the Core.", "Pick the Belt, hold the mouse button and drag from the Drill to the Core.", "Pick the Belt, then hold A and move from the Drill to the Core." },
 	"Delete a piece of the belt, put a Smelter in the gap, and join its arrows to the belts.",

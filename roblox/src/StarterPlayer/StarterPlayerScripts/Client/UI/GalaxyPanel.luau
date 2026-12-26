@@ -1,6 +1,8 @@
 --!strict
 -- Planets to fly to, the flight plan for the trip, and perks to buy with Star Cores.
 
+local GuiService = game:GetService("GuiService")
+
 local Economy = require("@game/ReplicatedStorage/Shared/Economy")
 local Flights = require("@game/ReplicatedStorage/Shared/Flights")
 local Format = require("@game/ReplicatedStorage/Shared/Format")
@@ -17,6 +19,14 @@ local new = Kit.new
 local GalaxyPanel = {}
 
 local pages: Kit.Pages = {}
+local plans: Frame? = nil -- covers the planets while a flight plan is chosen
+
+local function closePlans()
+	if plans then
+		plans:Destroy()
+		plans = nil
+	end
+end
 
 local function fly(planet: number, flight: string?)
 	Net.send("travel", { planet, flight }, function()
@@ -49,9 +59,17 @@ local function choosePlan(parent: any, planet: number)
 		fly(planet)
 		return
 	end
-	local cover = new("Frame", { Name = "Plans", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.panel, Active = true, ZIndex = 5, Parent = parent })
+	closePlans()
+	local stop = Enum.SelectionBehavior.Stop
+	local cover = new("Frame", {
+		Name = "Plans", Size = UDim2.fromScale(1, 1), BackgroundColor3 = C.panel, Active = true, ZIndex = 5, Parent = parent,
+		-- a controller stays inside
+		SelectionGroup = true, SelectionBehaviorUp = stop, SelectionBehaviorDown = stop, SelectionBehaviorLeft = stop, SelectionBehaviorRight = stop,
+	})
+	plans = cover
 	Kit.button({ Name = "Back", text = "Back", size = 16, color = C.card2, Size = UDim2.fromOffset(100, 44), Parent = cover, on = function()
-		cover:Destroy()
+		closePlans()
+		Windows.select()
 	end })
 	Kit.title(`How do you want to play {if planet == target then Planets.list[target].name else "the new galaxy"}?`, 21, { Size = UDim2.new(1, -330, 0, 24), Position = UDim2.fromOffset(114, 0), TextXAlignment = Enum.TextXAlignment.Left, Parent = cover })
 	Kit.text(`A flight plan lasts until your next launch. The first launch with each one earns a medal 🎖️ and 💎 {Flights.MEDAL_FLUX}.`, 13, { Size = UDim2.new(1, -330, 0, 20), Position = UDim2.fromOffset(114, 25), TextXAlignment = Enum.TextXAlignment.Left, Parent = cover })
@@ -85,7 +103,9 @@ local function choosePlan(parent: any, planet: number)
 			})
 		end
 		if locked then
-			line(locked, 32, C.sub)
+			-- something to look forward to
+			line(locked, 30, C.sub)
+			line(flight.good, 64, 0x6E9A86)
 		else
 			local record = State.me.records[target] or 0
 			line(if flight.record then `{flight.good} ({Format.time(record)})` else flight.good, 30, 0x8CFFB8)
@@ -93,6 +113,9 @@ local function choosePlan(parent: any, planet: number)
 		end
 	end
 	cards.classic:set(nil, C.blue)
+	if State.gamepad then
+		GuiService.SelectedObject = cards.classic.root
+	end
 end
 
 function pages.planets(body: any, updates: Kit.Updates)
@@ -100,14 +123,14 @@ function pages.planets(body: any, updates: Kit.Updates)
 	local list = Kit.scroll({ Name = "Planets", Position = UDim2.fromOffset(0, 46), Size = UDim2.new(1, 0, 1, -46), ScrollingDirection = Enum.ScrollingDirection.X, AutomaticCanvasSize = Enum.AutomaticSize.X, _list = { "x", 10, "left", "top" }, _pad = 4, Parent = body })
 	for i, planet in Planets.list do
 		local look = planet.look
-		local card = Kit.card({ Name = planet.id, LayoutOrder = i, Size = UDim2.fromOffset(172, 362), _stroke = { look.accent, 2.5, 0.1 }, Parent = list })
+		local card = Kit.card({ Name = planet.id, LayoutOrder = i, Size = UDim2.new(0, 172, 1, -10), _stroke = { look.accent, 2.5, 0.1 }, Parent = list })
 		-- a little world: a ball with light on one side
-		local ball = new("Frame", { Name = "Ball", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 16), Size = UDim2.fromOffset(104, 104), BackgroundColor3 = 0xFFFFFF, _corner = 52, _gradient = { look.accent2, look.ground, look.cliff, rotation = 50 }, _stroke = { look.accent, 3, 0.35 }, Parent = card })
+		local ball = new("Frame", { Name = "Ball", AnchorPoint = Vector2.new(0.5, 0), Position = UDim2.new(0.5, 0, 0, 12), Size = UDim2.fromOffset(94, 94), BackgroundColor3 = 0xFFFFFF, _corner = 47, _gradient = { look.accent2, look.ground, look.cliff, rotation = 50 }, _stroke = { look.accent, 3, 0.35 }, Parent = card })
 		new("Frame", { Size = UDim2.fromOffset(30, 16), Position = UDim2.fromOffset(24, 18), Rotation = -35, BackgroundColor3 = 0xFFFFFF, BackgroundTransparency = 0.45, _corner = 9, Parent = ball })
 		local lock = Kit.title("🔒", 44, { Size = UDim2.fromScale(1, 1), Parent = ball })
-		Kit.title(planet.name, 23, { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 126), Parent = card })
-		Kit.text(planet.tagline, 12, { Size = UDim2.new(1, -16, 0, 48), Position = UDim2.fromOffset(8, 154), TextYAlignment = Enum.TextYAlignment.Top, Parent = card })
-		local facts = new("TextLabel", { Font = Kit.BOLD, TextSize = 13, Size = UDim2.new(1, -16, 0, 96), Position = UDim2.fromOffset(8, 204), TextYAlignment = Enum.TextYAlignment.Top, Parent = card })
+		Kit.title(planet.name, 23, { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 110), Parent = card })
+		Kit.text(planet.tagline, 12, { Size = UDim2.new(1, -16, 0, 44), Position = UDim2.fromOffset(8, 138), TextYAlignment = Enum.TextYAlignment.Top, Parent = card })
+		local facts = new("TextLabel", { Font = Kit.BOLD, TextSize = 13, Size = UDim2.new(1, -16, 0, 84), Position = UDim2.fromOffset(8, 184), TextYAlignment = Enum.TextYAlignment.Top, Parent = card })
 		local button = Kit.button({ size = 17, color = C.green, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10), Size = UDim2.new(1, -18, 0, 46), Parent = card, sound = "whoosh", on = function(self)
 			if self.enabled then
 				choosePlan(body, i)
@@ -134,10 +157,10 @@ function pages.planets(body: any, updates: Kit.Updates)
 		end)
 	end
 	-- the jump to the next galaxy
-	local jump = Kit.card({ Name = "Jump", LayoutOrder = 9, Size = UDim2.fromOffset(196, 362), _stroke = { 0xFFFFFF, 3, 0, gradient = Kit.NEON }, _gradient = { 0x3A1766, C.panel, rotation = 90 }, BackgroundColor3 = 0xFFFFFF, Parent = list })
-	new("TextLabel", { Text = "🌀", TextSize = 80, Size = UDim2.new(1, 0, 0, 110), Position = UDim2.fromOffset(0, 14), Parent = jump })
-	local jumpTitle = Kit.title("", 23, { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 126), Parent = jump })
-	Kit.text("Start again on Verdant in a richer galaxy. Everything costs and sells for far more, and launches give extra Star Cores. Perks, research and Flux stay.", 13, { Size = UDim2.new(1, -20, 0, 116), Position = UDim2.fromOffset(10, 158), TextYAlignment = Enum.TextYAlignment.Top, Parent = jump })
+	local jump = Kit.card({ Name = "Jump", LayoutOrder = 9, Size = UDim2.new(0, 196, 1, -10), _stroke = { 0xFFFFFF, 3, 0, gradient = Kit.NEON }, _gradient = { 0x3A1766, C.panel, rotation = 90 }, BackgroundColor3 = 0xFFFFFF, Parent = list })
+	new("TextLabel", { Text = "🌀", TextSize = 72, Size = UDim2.new(1, 0, 0, 94), Position = UDim2.fromOffset(0, 12), Parent = jump })
+	local jumpTitle = Kit.title("", 23, { Size = UDim2.new(1, 0, 0, 28), Position = UDim2.fromOffset(0, 110), Parent = jump })
+	Kit.text("Start again on Verdant in a richer galaxy. Everything costs and sells for far more, and launches give extra Star Cores. Perks, research and Flux stay.", 13, { Size = UDim2.new(1, -20, 0, 116), Position = UDim2.fromOffset(10, 142), TextYAlignment = Enum.TextYAlignment.Top, Parent = jump })
 	local jumpButton = Kit.button({ size = 17, color = C.pink, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -10), Size = UDim2.new(1, -18, 0, 46), Parent = jump, sound = "whoosh", on = function(self)
 		if self.enabled then
 			choosePlan(body, #Planets.list + 1)
@@ -198,6 +221,11 @@ function GalaxyPanel.start()
 		name = "galaxy", title = "Galaxy Map", icon = "🪐", color = C.violet, width = 966, height = 556,
 		keys = { "cores", "perks", "planet", "best", "launches", "rocket", "galaxy", "medals", "records" }, build = build,
 	})
+	table.insert(Windows.onChange, function()
+		if Windows.current ~= "galaxy" then
+			closePlans()
+		end
+	end)
 end
 
 return GalaxyPanel

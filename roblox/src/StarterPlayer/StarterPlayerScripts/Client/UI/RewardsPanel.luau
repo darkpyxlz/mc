@@ -14,6 +14,29 @@ local new = Kit.new
 
 local RewardsPanel = {}
 
+-- how many things on a tab can be collected now
+function RewardsPanel.ready(tab: string): number
+	local me = State.me
+	local n = 0
+	if tab == "daily" then
+		n = if me.dailyReady then 1 else 0
+	elseif tab == "gifts" then
+		for i, gift in Rewards.gifts do
+			if State.playedToday() >= gift.at * 60 and not table.find(me.gifts.claimed, i) then
+				n += 1
+			end
+		end
+	elseif tab == "achievements" then
+		for _, a in Rewards.achievements do
+			local tier = (me.achievements[a.id] or 0) + 1
+			if a.goals[tier] and (me.stats[a.stat] or 0) >= a.goals[tier] then
+				n += 1
+			end
+		end
+	end
+	return n
+end
+
 -- what a reward from the lists looks like as text
 local function lines(reward: any): string
 	return Toasts.words(reward, "\n")
@@ -152,8 +175,13 @@ local TABS = { { "daily", "📅", "Daily" }, { "gifts", "🎁", "Gifts" }, { "ac
 
 local function build(body: any): (any?) -> ()
 	return Kit.tabbed(body, TABS, 140, pages, function(): string
-		return if State.me.dailyReady then "daily" else "gifts"
-	end)
+		for _, tab in { "daily", "gifts", "achievements" } do
+			if RewardsPanel.ready(tab) > 0 then
+				return tab
+			end
+		end
+		return "gifts"
+	end, RewardsPanel.ready)
 end
 
 function RewardsPanel.start()

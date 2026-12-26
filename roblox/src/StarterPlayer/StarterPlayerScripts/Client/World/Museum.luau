@@ -67,7 +67,7 @@ function Museum.plinth(self: Museum, i: number)
 	for n, relic in set.relics do
 		local has = self.found[relic.id] or 0
 		Parts.make(
-			folder, "Ball", Vector3.one * (if has > 1 then 0.95 else 0.75), cf * CFrame.new((n - 3) * 0.72, 4, -1.85),
+			folder, "Ball", Vector3.one * (0.44 + has * 0.07), cf * CFrame.new((n - 3) * 0.72, 4, -1.85),
 			if has >= Relics.STARS then rgb(0xFFF3C4) elseif has > 0 then color else rgb(0x4A5478), { material = if has > 0 then "Neon" else "SmoothPlastic" }
 		)
 	end
@@ -90,7 +90,7 @@ function Museum.plinth(self: Museum, i: number)
 	label.TextTransparency = if count > 0 then 0 else 0.35
 	label.Parent = gui
 	if stars > 0 then
-		Parts.disc(folder, 3 + stars, 90, cf * CFrame.new(0, 50, 0), color, { material = "Neon", transparency = 0.78 })
+		Parts.disc(folder, 0.5 + stars * 0.4, 70, cf * CFrame.new(0, 47, 0), color, { material = "Neon", transparency = 0.6 })
 		Particles.emitter(holder, "spark", { Rate = 5 + stars * 3, Color = Particles.colors(rgb(0xFFFFFF), color), Speed = NumberRange.new(4, 8) })
 	end
 	folder.Parent = self.folder

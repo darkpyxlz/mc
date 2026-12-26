@@ -516,6 +516,85 @@ icon("badge_millionaire", 0xFFC83D, function(m)
 	star(m, 2.2, 4.1, 0, 0.6, WHITE)
 end, { from = V3.new(0, 6, 15.5), to = V3.new(0, 1.35, 0) }, { { "1M", 128, 256, 380 } })
 
+icon("badge_voyager", 0x5C7CFF, function(m)
+	-- a compass that points at a star
+	local face = CF.Angles(-0.12, 0.1, 0)
+	local function flat(w, h, z, color, material)
+		disc(m, w, h, 0, -0.25, z, color, material, face * FACE)
+	end
+	flat(5.3, 0.5, -0.3, GOLD)
+	flat(4.7, 0.54, -0.28, GOLD2)
+	flat(4.3, 0.58, -0.26, rgb(0x16225A))
+	flat(3.5, 0.6, -0.25, rgb(0x20308A))
+	for i = 0, 11 do
+		local a = i / 12 * math.pi * 2
+		local at = face * V3.new(math.sin(a) * 1.92, math.cos(a) * 1.92, 0.08)
+		ball(m, if i % 3 == 0 then 0.34 else 0.18, at.X, at.Y - 0.25, at.Z, if i % 3 == 0 then WHITE else rgb(0x8FD8FF), "Neon")
+	end
+	for k = 0, 15 do
+		local w = 0.95 * (1 - k / 16)
+		for side = -1, 1, 2 do
+			local turn = face * CF.Angles(0, 0, -0.62)
+			local at = turn * V3.new(0, side * (0.05 + k * 0.105), 0.32)
+			block(m, w, 0.11, 0.2, at.X, at.Y - 0.25, at.Z, if side == 1 then rgb(0xFF4B5C) else WHITE, "Neon", turn)
+		end
+	end
+	disc(m, 0.62, 0.3, 0, -0.25, 0.45, GOLD2, nil, face * FACE)
+	star(m, 2.05, 2.15, 0.9, 1.15, rgb(0xFFF1A8))
+	star(m, -2.6, 1.9, 0, 0.5, WHITE)
+	star(m, 2.7, -1.9, 0, 0.45, WHITE)
+end, { from = V3.new(0, 0, 14.6), to = V3.new(0, 0, 0) })
+
+icon("badge_curator", 0xE39A3B, function(m)
+	-- a small museum with something shining in it
+	local stone, shade = rgb(0xF7F2E6), rgb(0xD9CDB4)
+	for i = 0, 2 do
+		block(m, 5.6 - i * 0.45, 0.28, 3.4 - i * 0.4, 0, -2.1 + i * 0.28, 0, if i % 2 == 0 then shade else stone)
+	end
+	block(m, 4.2, 2.7, 0.3, 0, -0.1, -1.1, rgb(0x3A2A55))
+	for _, x in { -1.95, -0.98, 0.98, 1.95 } do
+		disc(m, 0.52, 2.5, x, -0.12, 0.85, stone)
+		block(m, 0.72, 0.2, 0.72, x, -1.32, 0.85, shade)
+		block(m, 0.72, 0.2, 0.72, x, 1.1, 0.85, shade)
+	end
+	block(m, 5, 0.42, 3, 0, 1.4, 0, stone)
+	for k = 0, 13 do
+		block(m, 5.2 * (1 - k / 14), 0.1, 2.9, 0, 1.68 + k * 0.095, 0, if k == 0 then shade else stone)
+	end
+	disc(m, 0.62, 0.2, 0, 2.02, 1.42, GOLD, "Neon", FACE)
+	block(m, 0.9, 0.7, 0.9, 0, -1.1, 0.7, rgb(0x5B4A7A))
+	crystal(m, 0, 0.05, 0.9, 1.5, rgb(0x7A4DFF), rgb(0xF0E2FF), 0, 1)
+	star(m, 0.62, 0.62, 1.9, 0.42, WHITE)
+	star(m, -2.7, 2.3, 0, 0.65, WHITE)
+	star(m, 2.75, 2.5, 0, 0.5, rgb(0xFFF6CC))
+end, { from = V3.new(1.9, 1.2, 18.4), to = V3.new(0, 0.15, 0) })
+
+icon("badge_nova", 0xFFB02E, function(m)
+	-- one star, and everybody who charged it
+	for i = 0, 11 do
+		local a = i / 12 * math.pi * 2
+		for k = 0, 9 do
+			local w = (if i % 2 == 0 then 0.5 else 0.34) * (1 - k / 10)
+			local r = 1.35 + k * (if i % 2 == 0 then 0.155 else 0.09)
+			block(m, w, 0.18, 0.1, math.sin(a) * r, math.cos(a) * r, -0.5, rgb(0xFFF6CC), "Neon", CF.Angles(0, 0, -a))
+		end
+	end
+	ball(m, 2.7, 0, 0, 0, rgb(0xFFE27A), "Neon")
+	ball(m, 2.1, 0, 0, 0.7, rgb(0xFFF8DC), "Neon")
+	for i, color in { 0xFF5C8A, 0x5CE1FF, 0x7CFF6B, 0xD98CFF, 0xFF7A3D, 0x3F8CFF } do
+		local a = (i - 0.5) / 6 * math.pi * 2
+		local x, y = math.sin(a) * 2.42, math.cos(a) * 2.42
+		ball(m, 0.92, x, y, 0.9, rgb(color))
+		for side = -1, 1, 2 do
+			ball(m, 0.17, x + side * 0.16, y + 0.08, 1.36, DARK)
+		end
+		for k = -3, 3 do
+			local b = k * 0.33
+			ball(m, 0.085, x + math.sin(b) * 0.25, y + 0.02 - math.cos(b) * 0.25, 1.38, DARK)
+		end
+	end
+end, { from = V3.new(0, 0, 14.6), to = V3.new(0, 0, 0) })
+
 -- The game icon -------------------------------------------------------------------------------------------
 
 icon("icon", 0x7A4DFF, function(m)

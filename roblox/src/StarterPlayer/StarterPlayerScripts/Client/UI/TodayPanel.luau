@@ -232,13 +232,13 @@ function pages.voyage(page: any, updates: Kit.Updates)
 
 	local bar = Kit.bar({ Size = UDim2.new(1, 0, 0, 26), LayoutOrder = 2, color = theme.color, size = 15, Parent = list })
 
-	local path = new("Frame", { Name = "Path", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3, _grid = { 80, 106, 9, "center" }, Parent = list })
+	local path = new("Frame", { Name = "Path", BackgroundTransparency = 1, Size = UDim2.new(1, 0, 0, 0), AutomaticSize = Enum.AutomaticSize.Y, LayoutOrder = 3, _grid = { 81, 132, 9, "center" }, Parent = list })
 	for i in Voyage.stops do
 		local card = Kit.card({ Name = `Stop{i}`, LayoutOrder = i, Parent = path })
 		local stroke = card:FindFirstChildOfClass("UIStroke")
-		local icon = new("TextLabel", { TextSize = 32, Size = UDim2.new(1, 0, 0, 40), Position = UDim2.fromOffset(0, 24), Parent = card })
-		Kit.title(tostring(i), 14, { Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 5), Parent = card })
-		local words = new("TextLabel", { Font = Kit.BOLD, TextSize = 12, TextWrapped = true, Size = UDim2.new(1, -4, 0, 34), Position = UDim2.fromOffset(2, 68), Parent = card })
+		local icon = new("TextLabel", { TextSize = 40, Size = UDim2.new(1, 0, 0, 54), Position = UDim2.fromOffset(0, 30), Parent = card })
+		Kit.title(tostring(i), 15, { Size = UDim2.new(1, 0, 0, 18), Position = UDim2.fromOffset(0, 8), Parent = card })
+		local words = new("TextLabel", { Font = Kit.BOLD, TextSize = 12, TextWrapped = true, Size = UDim2.new(1, -4, 0, 36), Position = UDim2.fromOffset(2, 88), Parent = card })
 		local done = Kit.title("✔", 48, { Size = UDim2.fromScale(1, 1), TextColor3 = C.green, Visible = false, ZIndex = 4, Parent = card })
 		table.insert(updates, function()
 			local voyage = State.me.voyage

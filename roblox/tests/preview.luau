@@ -93,7 +93,7 @@ function scenes.factory()
 	shoot("factory_ui" .. suffix, view(40, 30, 58, -4, 6, -2))
 end
 function scenes.windows()
-	for _, name in { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "stats", "codex", "blueprints", "players", "settings", "help", "more" } do
+	for _, name in { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "stats", "codex", "blueprints", "players", "settings", "help", "more", "today", "explore" } do
 		Windows.open(name)
 		Engine.run(0.8, 1 / 30)
 		shoot("w_" .. name .. suffix, nil, { seconds = 0.1 })
@@ -123,6 +123,138 @@ function scenes.phone()
 		shoot("p_" .. name, nil, { seconds = 0.1 })
 	end
 	Windows.close()
+end
+local function press(name, inside)
+	for _, inst in (inside or client.localPlayer.PlayerGui):GetDescendants() do
+		if inst.Name == name and Engine.data(inst).class.isA.GuiButton and Engine.rect(inst) then
+			Engine.fire(inst, "Activated", nil, 1)
+			Engine.run(0.8, 1 / 30)
+			return
+		end
+	end
+	error(`no button {name}`)
+end
+-- somebody who plays for a while already
+local function veteran()
+	ask("cheat", "level")
+	ask("cheat", "level")
+	for _ = 1, 26 do
+		ask("cheat", "relic")
+	end
+	for _ = 1, 2 do
+		ask("cheat", "voyage")
+	end
+	Engine.run(45, 1 / 10) -- the messages
+end
+-- the first minute: few buttons, and a tip for somebody who waits
+function scenes.first()
+	local small = if small then "p_" else ""
+	Engine.run(27, 1 / 10)
+	shoot(`{small}first`, follow(18, 8))
+end
+function scenes.daily()
+	local mark = if small then "p_" else "w_"
+	veteran()
+	Windows.open("today")
+	Engine.run(0.8, 1 / 30)
+	press("tasks", client.localPlayer.PlayerGui.Windows)
+	shoot(`{mark}today{suffix}`, nil, { seconds = 0.1 })
+	press("voyage", client.localPlayer.PlayerGui.Windows)
+	shoot(`{mark}voyage{suffix}`, nil, { seconds = 0.1 })
+	Windows.open("explore")
+	Engine.run(0.8, 1 / 30)
+	shoot(`{mark}scouts{suffix}`, nil, { seconds = 0.1 })
+	press("museum", client.localPlayer.PlayerGui.Windows)
+	shoot(`{mark}museum{suffix}`, nil, { seconds = 0.1 })
+	Windows.close()
+	Engine.run(1, 1 / 30)
+	shoot(`{mark}hud_all{suffix}`, follow(18, 8))
+end
+-- choosing a flight plan, and what waits after a few days away
+function scenes.plans()
+	local mark = if small then "p_" else "w_"
+	ask("cheat", "planet", 3)
+	Engine.run(6, 1 / 30)
+	ask("cheat", "research")
+	for _ = 1, 5 do
+		ask("cheat", "parts")
+	end
+	client.require(CLIENT .. "UI/RocketPanel.luau").onLaunch()
+	Engine.run(21, 1 / 30)
+	shoot(`{mark}result`, nil, { seconds = 0.4 })
+	for _, inst in client.localPlayer.PlayerGui:GetDescendants() do
+		if inst:IsA("TextLabel") and inst.Text == "Continue" and Engine.rect(inst) then
+			Engine.fire(inst:FindFirstAncestorOfClass("TextButton"), "Activated", nil, 1)
+			break
+		end
+	end
+	Engine.run(2, 1 / 30)
+	Windows.open("galaxy")
+	Engine.run(1, 1 / 30)
+	shoot(`{mark}galaxy_open`, nil, { seconds = 0.1 })
+	local card = client.localPlayer.PlayerGui.Windows:FindFirstChild("glacia", true)
+	for _, inst in card:GetDescendants() do
+		if Engine.data(inst).class.isA.GuiButton then
+			Engine.fire(inst, "Activated", nil, 1)
+		end
+	end
+	Engine.run(0.6, 1 / 30)
+	shoot(`{mark}plans`, nil, { seconds = 0.1 })
+	Windows.close()
+end
+function scenes.welcome()
+	local mark = if small then "p_" else "w_"
+	ask("cheat", "demo")
+	veteran()
+	Engine.run(12, 1 / 10)
+	ask("cheat", "offline")
+	Engine.run(0.5, 1 / 30)
+	ask("cheat", "back")
+	Engine.run(0.5, 1 / 30)
+	Windows.open("back")
+	Engine.run(0.8, 1 / 30)
+	shoot(`{mark}back`, nil, { seconds = 0.1 })
+	Windows.close()
+end
+-- the island of somebody with a full museum, ships at the dock and hearts at the gate
+function scenes.sights()
+	ask("cheat", "demo")
+	veteran()
+	for _ = 1, 60 do
+		ask("cheat", "relic")
+	end
+	Engine.run(30, 1 / 10)
+	local gone = { gui = false }
+	shoot("museum" .. suffix, view(0, 14, 128, 0, 6, 190), gone)
+	shoot("museum_side" .. suffix, view(48, 26, 212, 0, 4, 176), gone)
+	shoot("dock" .. suffix, view(74, 34, 100, 77, 2, 152), gone)
+	shoot("gate" .. suffix, view(0, 9, 172, 0, 9, 134), gone)
+	shoot("overview" .. suffix, view(-10, 90, 260, 0, 0, 90), gone)
+end
+function scenes.nova()
+	local gone = { gui = false }
+	local eye = view(0, 20, 380, 0, 22, 440)
+	shoot("nova_empty", eye, gone)
+	ask("cheat", "nova", 0.6)
+	Engine.run(3, 1 / 30)
+	shoot("nova_more", eye, gone)
+	ask("cheat", "nova", 1)
+	for _ = 1, 90 do
+		Engine.step(1 / 30)
+		if client.require(CLIENT .. "State.luau").novaFull() < 0.5 then
+			break
+		end
+	end
+	Engine.run(0.35, 1 / 30)
+	shoot("nova_burst", view(-20, 40, 120, 0, 60, 440), { seconds = 0.3 })
+end
+function scenes.photo()
+	local mark = if small then "p_" else ""
+	ask("cheat", "demo")
+	Engine.run(12, 1 / 15)
+	client.require(CLIENT .. "Photo.luau").start()
+	Engine.run(1.5, 1 / 30)
+	shoot(`{mark}photo`, nil, { seconds = 0.6 })
 end
 -- the launch, from the countdown to the prize
 function scenes.launch()
