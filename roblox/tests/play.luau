@@ -305,6 +305,11 @@ cheat("level")
 hand.wait(16) -- the big messages
 check("new buttons come in", Hud.buttons.core.Visible and Hud.buttons.contracts.Visible, `{menu()} at level {State.me.level}`)
 check("with a sign", find("New", Hud.buttons.contracts) ~= nil, "none")
+Windows.open("contracts") -- as a quest or a building does it
+hand.wait(0.5)
+check("the sign goes away however the window is opened", find("New", Hud.buttons.contracts) == nil, "still a sign")
+Windows.close()
+hand.wait(0.3)
 
 -- research through the window
 hand.walkView()
@@ -355,6 +360,7 @@ hand.press(go, "continue")
 hand.wait(1.5)
 check("the galaxy map opens", Windows.current == "galaxy", Windows.current)
 check("and has a button now", Hud.buttons.galaxy.Visible, menu())
+check("with a sign on it, because the map opened by itself", find("New", Hud.buttons.galaxy) ~= nil, "none")
 check("the interface is back", Hud.visible(), "hidden")
 check("the camera is mine again", client.camera.CameraType == Engine.Enum.CameraType.Custom, client.camera.CameraType)
 hand.press(buttonWith("FLY!", find("Windows")), "fly")

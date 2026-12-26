@@ -72,15 +72,19 @@ local MENU = {
 -- buttons that came in while playing and were not used yet, with the sign on them
 local fresh: { [string]: any } = {}
 
+local function met(name: string?)
+	if name and fresh[name] then
+		fresh[name]:Destroy()
+		fresh[name] = nil
+	end
+end
+
 local function menuButton(row: { any }, order: number): any
 	local name, icon, text, color = row[1], row[2], row[3], row[4]
 	local button = Kit.button({
 		Name = name, color = color, Size = UDim2.fromOffset(62, 62), LayoutOrder = order, corner = 16, sound = "click",
 		on = function()
-			if fresh[name] then
-				fresh[name]:Destroy()
-				fresh[name] = nil
-			end
+			met(name)
 			Windows.toggle(name)
 		end,
 	})
@@ -546,6 +550,13 @@ function Hud.start()
 		quest.Visible = State.quest() ~= nil
 	end
 	table.insert(Build.onChange, mode)
+	-- A window is not new any more when a quest or something on the island opened it. Only the
+	-- map, which opens by itself after a launch, keeps its sign: it shows where the button is.
+	table.insert(Windows.onChange, function()
+		if Windows.current ~= "galaxy" or not State.me.rocket.launched then
+			met(Windows.current)
+		end
+	end)
 
 	task.spawn(function()
 		while true do

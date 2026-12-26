@@ -145,6 +145,12 @@ local function veteran()
 		ask("cheat", "voyage")
 	end
 	Engine.run(45, 1 / 10) -- the messages
+	for _, name in { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "today", "explore" } do
+		Windows.open(name) -- no signs that say "new"
+		Engine.run(0.1, 1 / 20)
+	end
+	Windows.close()
+	Engine.run(0.5, 1 / 20)
 end
 -- the first minute: few buttons, and a tip for somebody who waits
 function scenes.first()
@@ -188,7 +194,7 @@ function scenes.plans()
 			break
 		end
 	end
-	Engine.run(2, 1 / 30)
+	Engine.run(16, 1 / 10) -- the messages
 	Windows.open("galaxy")
 	Engine.run(1, 1 / 30)
 	shoot(`{mark}galaxy_open`, nil, { seconds = 0.1 })
