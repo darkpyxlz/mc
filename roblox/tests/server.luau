@@ -3,6 +3,7 @@
 -- purchases, events and bad requests.
 -- lune run tests/server.luau
 local Engine = require("./engine/engine")
+local fs = require("@lune/fs")
 local process = require("@lune/process")
 
 Engine.quiet = process.args[1] ~= "loud"
@@ -282,11 +283,48 @@ studio:start(MAIN)
 local s = join(studio, 9, "Tester")
 ok, hello = s.ask("hello")
 check("plays in Studio without saving", ok and hello.saving == false and hello.studio == true)
-for _, cheat in { { "credits" }, { "flux" }, { "cores" }, { "level" }, { "research" }, { "parts" }, { "surge" }, { "skip" }, { "pass", "vip" }, { "product", "starter" }, { "event", "rush" }, { "drop" }, { "offline" }, { "planet", 3 }, { "demo" } } do
+for _, cheat in { { "credits" }, { "flux" }, { "cores" }, { "level" }, { "research" }, { "parts" }, { "surge" }, { "skip" }, { "pass", "vip" }, { "product", "starter" }, { "event", "rush" }, { "drop" }, { "offline" }, { "planet", 3 }, { "demo" },
+	{ "tasks" }, { "voyage" }, { "relic" }, { "scouts" }, { "back" }, { "day" }, { "gifts" }, { "nova", 0.5 }, { "nova" }, { "party" } } do
 	ok, why = s.ask("cheat", cheat[1], cheat[2])
 	check(`test tool {cheat[1]}`, ok, why)
 end
 Engine.run(2)
+
+-- random junk for every command there is: the server may say no, but never breaks
+local source = fs.readFile("src/ServerScriptService/Server/Main.server.luau")
+local names = { "hello", "cheat" }
+local list = string.match(source, "\nlocal commands: [^\n]*\n(.-)\n}\n") or ""
+for name in string.gmatch("\n" .. list, "\n\t(%w+) = function") do
+	table.insert(names, name)
+end
+check("found the commands", #names > 40, #names)
+local JUNK = {
+	0, 1, 2, -1, 0.5, 99, 1e300, -1e300, 0 / 0, 1 / 0, "", "x", "belt", "classic", "vip", ("long "):rep(400), "1|2;3,4", "\0\255", true, false,
+	{}, { 1 }, { 0 / 0, "x" }, { { t = "belt", x = 0, y = 0, z = 0 } }, { { t = {}, x = "1", y = true, z = 0 / 0, r = {}, mk = "9" } }, { a = { b = { c = {} } } },
+}
+local seed = 7
+local function dice(from, to)
+	seed = seed * 48271 % 2147483647
+	return from + seed % (to - from + 1)
+end
+for _, name in names do
+	for _ = 1, 14 do
+		local args = {}
+		for i = 1, dice(0, 4) do
+			args[i] = JUNK[dice(1, #JUNK)]
+		end
+		local count = #Engine.errors
+		local good, answer = pcall(s.ask, name, table.unpack(args, 1, 4))
+		if not good or #Engine.errors > count then
+			check(`junk for {name}`, false, if good then Engine.errors[#Engine.errors] else answer)
+			break
+		end
+		Engine.run(0.05)
+	end
+end
+Engine.run(3)
+ok, hello = s.ask("hello")
+check("still playing after all that junk", ok and type(hello.me.credits) == "number" and hello.me.credits == hello.me.credits, hello)
 
 check("no errors", #Engine.errors == 0, Engine.errors[1])
 for _, text in Engine.warnings do

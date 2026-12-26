@@ -144,6 +144,57 @@ local function distance(client, index)
 	return (client.localPlayer.Character:GetPivot().Position - Places.plot(index).Position).Magnitude
 end
 check("Bo visits Ada", (bo.ask("go", 1)) and distance(bo, 1) < Places.ISLAND_HALF, distance(bo, 1))
+
+-- the heart button comes up on somebody else's island, and goes away after use
+Engine.run(1.5, STEP)
+local function shown(client, name)
+	for _, inst in client.gui:GetDescendants() do
+		if inst.Name == name and inst:IsA("TextButton") and Engine.rect(inst) then
+			return inst
+		end
+	end
+	return nil
+end
+local heart = shown(bo, "Heart")
+check("Bo can give a heart", heart ~= nil)
+if heart then
+	Engine.fire(heart, "Activated", nil, 1)
+	Engine.run(1.5, STEP)
+end
+check("Ada's factory is loved", ada.State.me.stats.loved == 1 and bo.State.plots[1].info.loved == 1, bo.State.plots[1].info.loved)
+check("once a day", shown(bo, "Heart") == nil)
+check("Ada has no such button", shown(ada, "Heart") == nil)
+
+-- relics and scout ships of others can be seen on their islands
+for _ = 1, 3 do
+	ada.ask("cheat", "relic")
+end
+ada.ask("cheat", "level")
+Engine.run(2, STEP)
+local function relicsOf(index)
+	local n = 0
+	for _, stars in bo.World.island(index).museum.found do
+		n += if stars > 0 then 1 else 0
+	end
+	return n
+end
+check("Ada's relics stand in the museum Bo sees", relicsOf(1) == 3, relicsOf(1))
+check("Bo's own museum is still empty", relicsOf(2) == 0, relicsOf(2))
+check("a scout goes loading", (ada.ask("scout", 1, "belt")))
+ada.ask("cheat", "scouts")
+Engine.run(8, STEP)
+check("Bo sees that it is gone", bo.State.plots[1].info.fleet[1] ~= nil and ada.State.me.scouts[1].back > 0, ada.State.me.scouts[1].back)
+
+-- the Nova is charged and bursts for everybody
+local Nova = ada.require("src/ReplicatedStorage/Shared/Nova.luau")
+local before = { ada.State.me.flux, bo.State.me.flux }
+check("all see the same goal", ada.State.nova.goal == bo.State.nova.goal and ada.State.nova.goal == Nova.goal(3), ada.State.nova.goal)
+ada.ask("cheat", "nova")
+Engine.run(6, STEP)
+check("the Nova burst for all", ada.State.me.flux >= before[1] + Nova.FLUX and bo.State.me.flux >= before[2] + Nova.FLUX, `{ada.State.me.flux} {bo.State.me.flux}`)
+check("everybody earns double now", ada.State.me.boost > 60 and bo.State.me.boost > 60, `{ada.State.me.boost} {bo.State.me.boost}`)
+check("and it starts again", ada.State.nova.charge < 20, ada.State.nova.charge)
+Engine.run(14, STEP)
 check("and goes home", (bo.ask("go", "home")) and distance(bo, 2) < Places.ISLAND_HALF, distance(bo, 2))
 
 -- a party is for everybody

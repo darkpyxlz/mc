@@ -205,6 +205,12 @@ function notes.relic(data: any)
 	Toasts.sets(data)
 end
 
+function notes.museum()
+	Toasts.big({
+		title = "The museum is complete!", text = `You found all {#Relics.list} relics. Find them again for more stars.`, icon = "🏛️", color = C.yellow, sound = "cheer", seconds = 3.2,
+	})
+end
+
 function notes.scout_left(data: any)
 	local trip = Scouts.byId[data.trip]
 	Toasts.show(`{Scouts.ships[data.ship].name} is off to {trip.name}. Back in {Calendar.short(data.back - State.now())}`, trip.color, "🛸")

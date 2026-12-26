@@ -144,13 +144,14 @@ function View.all(session: Session): { [string]: any }
 end
 
 -- Collects the parts that changed, or nil when there is nothing to send yet.
-function View.changed(session: Session, sentAt: { [string]: number }, now: number): { [string]: any }?
+-- atOnce = the player pressed a button and wants to see what it did, so do not wait
+function View.changed(session: Session, sentAt: { [string]: number }, now: number, atOnce: boolean?): { [string]: any }?
 	local out: { [string]: any }? = nil
 	for key in table.clone(session.dirty) do
 		local make = parts[key]
 		if not make then
 			session.dirty[key] = nil
-		elseif now - (sentAt[key] or 0) >= (EVERY[key] or 0.4) then
+		elseif atOnce or now - (sentAt[key] or 0) >= (EVERY[key] or 0.4) then
 			sentAt[key] = now
 			session.dirty[key] = nil
 			local into: { [string]: any } = out or {}

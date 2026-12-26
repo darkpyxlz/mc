@@ -79,6 +79,9 @@ function Explore.findRelic(s: Host, source: string): (any, number?)
 	s.dirty.stats = true
 	s:help("relic")
 	Goals.count(s, "relic", 1)
+	if p.relics[relic.id] == 1 and Relics.count(p.relics) == #Relics.list then
+		s:tell("museum", {}) -- that was the last one
+	end
 	local after = Relics.stars(p.relics, set)
 	return { id = relic.id, stars = p.relics[relic.id], set = if after > before then set.id else nil }
 end

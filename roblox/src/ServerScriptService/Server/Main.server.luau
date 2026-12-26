@@ -46,6 +46,7 @@ type Record = {
 	session: Session.Session?,
 	ready: boolean, -- the client has the full picture and wants updates
 	out: { any }, -- messages waiting to be sent
+	early: { any }, -- news from before the client was ready
 	sentAt: { [string]: number },
 	mults: string,
 	clock: number,
@@ -76,6 +77,8 @@ Plots.buildPlaza()
 local function send(record: Record, message: { any })
 	if record.ready then
 		table.insert(record.out, message)
+	elseif message[1] == "note" and #record.early < 20 then
+		table.insert(record.early, message) -- news waits until the game is on the screen
 	end
 end
 
@@ -120,7 +123,7 @@ local function plotInfo(record: Record): any
 end
 
 -- Sends building changes to everybody, and changed parts of the profile to their owner.
-local function sync(record: Record)
+local function sync(record: Record, atOnce: boolean?)
 	local session = record.session
 	if not session then
 		return
@@ -131,7 +134,7 @@ local function sync(record: Record)
 		broadcast({ "changes", record.plot, changes })
 	end
 	if record.ready then
-		local changed = View.changed(session, record.sentAt, os.clock())
+		local changed = View.changed(session, record.sentAt, os.clock(), atOnce)
 		if changed then
 			send(record, { "state", changed })
 		end
@@ -428,7 +431,7 @@ local function notifier(record: Record): (string, any) -> ()
 			showStats(record)
 		elseif kind == "stop" and data.stop >= #Voyage.stops then
 			award(record.player, "voyager")
-		elseif kind == "relic" and Relics.count(session.profile.relics) >= #Relics.list then
+		elseif kind == "museum" then
 			award(record.player, "curator")
 		end
 	end
@@ -533,6 +536,7 @@ local function join(player: Player)
 		session = nil,
 		ready = false,
 		out = {},
+		early = {},
 		sentAt = {},
 		mults = "",
 		clock = (plot % Config.TICKS_PER_SECOND) * STEP / Config.TICKS_PER_SECOND, -- spread the work over frames
@@ -925,7 +929,8 @@ local function hello(record: Record): (boolean, any)
 	end
 	-- from here on this client gets updates; nothing may yield between the two
 	record.ready = true
-	record.out = {}
+	record.out = record.early
+	record.early = {}
 	session.dirty = {}
 	record.mults = ""
 	return true, {
@@ -939,6 +944,16 @@ local function hello(record: Record): (boolean, any)
 		studio = STUDIO,
 		saving = Store.online,
 	}
+end
+
+-- Buttons whose effect belongs on the screen right away, not with the next regular update.
+local AT_ONCE: { [string]: boolean } = {}
+for _, name in {
+	"task", "swap", "stop", "scout", "recall", "unload", "daily", "gift", "achievement", "offline", "comeback", "research", "cancelResearch",
+	"accept", "drop", "reroll", "land", "uplink", "perk", "cosmetic", "equip", "boost", "sellStock",
+} do
+	assert(commands[name], name)
+	AT_ONCE[name] = true
 end
 
 requestRemote.OnServerInvoke = function(player: Player, name: any, ...: any): (boolean, any)
@@ -963,7 +978,7 @@ requestRemote.OnServerInvoke = function(player: Player, name: any, ...: any): (b
 		return false, ""
 	end
 	local ok, result = command(record, session, ...)
-	sync(record)
+	sync(record, ok and AT_ONCE[name])
 	flush(record)
 	return ok, result
 end
