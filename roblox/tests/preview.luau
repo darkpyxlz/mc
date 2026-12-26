@@ -255,6 +255,9 @@ function scenes.photo()
 	client.require(CLIENT .. "Photo.luau").start()
 	Engine.run(1.5, 1 / 30)
 	shoot(`{mark}photo`, nil, { seconds = 0.6 })
+	press("Take")
+	Engine.run(1, 1 / 30)
+	shoot(`{mark}photo_taken`, nil, { seconds = 0.6 })
 end
 -- windows of a running factory, and one of its machines
 function scenes.busy()

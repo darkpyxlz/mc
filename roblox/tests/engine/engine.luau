@@ -1413,6 +1413,12 @@ local function newRealm(kind, server)
 		NumberSequenceKeypoint = roblox.NumberSequenceKeypoint, ColorSequence = roblox.ColorSequence,
 		ColorSequenceKeypoint = roblox.ColorSequenceKeypoint, PhysicalProperties = roblox.PhysicalProperties,
 		BrickColor = roblox.BrickColor, TweenInfo = TweenInfo, Font = Font, RaycastParams = RaycastParams, Random = Random,
+		Content = {
+			fromUri = function(uri)
+				assert(type(uri) == "string", "string expected")
+				return { Uri = uri }
+			end,
+		},
 		DateTime = {
 			fromUnixTimestamp = function(seconds)
 				return {
@@ -2330,6 +2336,12 @@ METHODS.CaptureService = {
 	PromptSaveCapturesToGallery = function(self, pictures, on)
 		assert(type(pictures) == "table" and #pictures > 0 and type(on) == "function", "wrong arguments")
 		table.insert(data(self).realm.prompts, { "gallery", #pictures })
+	end,
+	PromptShareCapture = function(self, content, launchData, accepted, denied)
+		assert(type(content) == "table" and type(content.Uri) == "string", "Content expected")
+		assert(type(launchData) == "string" and type(accepted) == "function" and type(denied) == "function", "wrong arguments")
+		table.insert(data(self).realm.prompts, { "share", launchData, content.Uri })
+		task.delay(0.1, accepted)
 	end,
 }
 METHODS.ExperienceNotificationService = {

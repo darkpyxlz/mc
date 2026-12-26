@@ -10,6 +10,7 @@ local Planets = require("@game/ReplicatedStorage/Shared/Planets")
 local Scouts = require("@game/ReplicatedStorage/Shared/Scouts")
 local Audio = require("./Audio")
 local Net = require("./Net")
+local Photo = require("./Photo")
 local Scene = require("./Scene")
 local State = require("./State")
 local Kit = require("./UI/Kit")
@@ -30,6 +31,8 @@ local Launch = {}
 -- answer of the server: { planet, cores, first, seconds, earned, newGalaxy, flight, medal,
 -- record (the best time before this one, 0 = none), ly }
 local result: any = nil
+local PHOTO_AT = 2.3 -- seconds after liftoff: the rocket and the island are both in the picture
+local picture: string? = nil -- of this launch, for players who want to send it to friends
 
 -- The window with what the launch earned.
 local function showResult()
@@ -85,13 +88,20 @@ local function showResult()
 	if data.ly > 0 then
 		tell(`💫 {data.ly} light-years for your voyage`, C.blue)
 	end
-	Kit.button({ text = "Continue", size = 25, color = C.green, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(290, 60), Parent = panel, on = function()
+	local go = Kit.button({ text = "Continue", size = 25, color = C.green, AnchorPoint = Vector2.new(0.5, 1), Position = UDim2.new(0.5, 0, 1, -16), Size = UDim2.fromOffset(290, 60), Parent = panel, on = function()
 		gui:Destroy()
 		Scene.clear(false)
 		Windows.open("galaxy", "planets")
+		Photo.thanks()
 	end })
+	local snap = picture
+	if snap then
+		Kit.button({ Name = "Share", text = "Share", icon = "📸", size = 17, color = C.pink, AnchorPoint = Vector2.new(1, 1), Position = UDim2.new(1, -18, 1, -20), Size = UDim2.fromOffset(136, 50), Parent = panel, sound = "click", on = function()
+			Photo.share(snap, "launch")
+		end })
+	end
 	if State.gamepad then
-		GuiService:Select(panel)
+		GuiService.SelectedObject = go.root
 	end
 	local scale = new("UIScale", { Scale = 0.5, Parent = panel })
 	Kit.tween(scale, 0.35, { Scale = 1 }, Enum.EasingStyle.Back)
@@ -151,7 +161,8 @@ local function mine(info: any)
 		return shot(pad, tall, h, t)
 	end)
 	local counted = Rocket.COUNTDOWN + 1
-	local lifted = false
+	local lifted, taken = false, false
+	picture = nil
 	-- the scene must never trap the player, whatever happens in it
 	local ok, problem = pcall(function()
 		island.rocket:launch(info.flame, function(height: number, seconds: number)
@@ -168,6 +179,12 @@ local function mine(info: any)
 				if not Toasts.calm() then
 					Look.flash(rgb(0xFFE8C0), 0.5, 1.1)
 				end
+			end
+			if not taken and seconds >= Rocket.COUNTDOWN + PHOTO_AT then
+				taken = true
+				Photo.take(function(id: string)
+					picture = id
+				end)
 			end
 		end)
 	end)

@@ -17,7 +17,7 @@ A factory game for Roblox. You build a neon factory on a floating island, use it
 5. **Launch:** fill the stages of the rocket. The factory stays behind, and you get Star Cores for 15 permanent perks.
 6. **Travel** through five planets: Verdant, Cinder, Glacia, Auric and Nyx. After Nyx a new galaxy starts with bigger numbers.
 
-Around that: quests that lead the way, a guide arrow, server events (meteors, Gold Rush, Solar Flare, Flux Aurora), playtime gifts, achievements, codes, blueprints, cosmetics, a photo mode, and a plaza with leaderboards.
+Around that: quests that lead the way, a guide arrow, server events (meteors, Gold Rush, Solar Flare, Flux Aurora), playtime gifts, achievements, codes, blueprints, cosmetics, a photo mode, pictures of every launch to send to friends, and a plaza with leaderboards.
 
 ## Reasons to come back
 
