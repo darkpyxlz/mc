@@ -179,6 +179,11 @@ check("everything is collected", a.State.me.back == 0 and not a.State.me.offline
 Engine.run(12, 1 / 10)
 check("coming back went well", true)
 
+-- the contract board on a new planet
+a.Windows.open("contracts")
+Engine.run(0.6, 1 / 20)
+check("why there are no contracts yet", reads("Sell something first."), "another text")
+
 -- photo mode: fly, take a picture, and everything is as before
 a.Windows.close()
 local Photo = a.require(CLIENT .. "Photo.luau")
@@ -187,6 +192,9 @@ local usual = a.camera.CameraType
 Photo.start()
 Engine.run(1, 1 / 20)
 check("photo mode clears the screen", Scene.playing and not button("shop"))
+Engine.fire(a.service("UserInputService"), "InputBegan", { KeyCode = Engine.Enum.KeyCode.B, UserInputType = Engine.Enum.UserInputType.Keyboard }, false)
+Engine.run(0.5, 1 / 20)
+check("the B key does not build in there", not a.Build.open)
 press("Fly around")
 local eye = a.camera.CFrame.Position
 Engine.run(1, 1 / 20)

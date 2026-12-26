@@ -256,6 +256,38 @@ function scenes.photo()
 	Engine.run(1.5, 1 / 30)
 	shoot(`{mark}photo`, nil, { seconds = 0.6 })
 end
+-- windows of a running factory, and one of its machines
+function scenes.busy()
+	local mark = if small then "p_" else "w_"
+	ask("cheat", "demo")
+	Engine.run(25, 1 / 15)
+	for _, name in { "core", "stats", "rocket", "contracts" } do
+		Windows.open(name)
+		Engine.run(0.8, 1 / 30)
+		shoot(`{mark}busy_{name}{suffix}`, nil, { seconds = 0.1 })
+	end
+	local State = client.require(CLIENT .. "State.luau")
+	for _, entity in State.plots[State.plot].factory.list do
+		if entity.t == "assembler" then
+			Windows.open("inspect", entity.id)
+			Engine.run(0.8, 1 / 30)
+			shoot(`{mark}busy_inspect{suffix}`, nil, { seconds = 0.1 })
+			break
+		end
+	end
+	Windows.close()
+end
+-- the short flight to the rocket
+function scenes.tour()
+	client.camera.CFrame = follow(18, 8)[1] -- where the camera of a player would be
+	client.require(CLIENT .. "Tour.luau").rocket()
+	Engine.run(1.3, 1 / 30)
+	for i = 1, 3 do
+		shoot(`tour{i}{suffix}`, nil, { seconds = 0.1 })
+		Engine.run(1.4, 1 / 30)
+	end
+	Engine.run(3, 1 / 30)
+end
 -- the launch, from the countdown to the prize
 function scenes.launch()
 	if process.args[5] then

@@ -542,6 +542,7 @@ function Hud.start()
 		menu.Visible = not Build.open
 		bottom.Visible = not Build.open
 		chipList.Visible = not Build.open or Kit.height > 640
+		chipList.Position = UDim2.new(1, if Build.open then -96 else -12, 0, 198) -- not under the level switch
 		quest.Visible = State.quest() ~= nil
 	end
 	table.insert(Build.onChange, mode)
@@ -554,7 +555,7 @@ function Hud.start()
 	end)
 
 	UserInputService.InputBegan:Connect(function(input: InputObject, taken: boolean)
-		if taken then
+		if taken or not layer.Visible then
 			return
 		end
 		if input.KeyCode == Enum.KeyCode.B or (input.KeyCode == Enum.KeyCode.ButtonY and not Build.open) then

@@ -291,6 +291,9 @@ function Layout.make(data)
 			local font = (get(d, "Font") or { Name = "" }).Name
 			local size = (get(d, "TextSize") or 8) * s
 			local text = get(d, "Text") or ""
+			if get(d, "RichText") then
+				text = string.gsub(text, "<[^<>]+>", "") -- the tags take no room (their colors are not drawn)
+			end
 			if text == "" and d.class.name == "TextBox" then
 				text = get(d, "PlaceholderText") or ""
 			end

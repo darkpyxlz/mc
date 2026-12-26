@@ -91,28 +91,93 @@ for i, screen in {
 	local Windows = client.require(CLIENT .. "UI/Windows.luau")
 	client.Windows = Windows
 	local Build = client.require(CLIENT .. "Build.luau")
-	look(client, `{screen.name} hud`)
-	for _, name in { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "stats", "codex", "blueprints", "players", "settings", "help", "tools", "more", "today", "explore", "back" } do
-		Windows.open(name)
-		Engine.run(1.2, 1 / 15)
-		look(client, `{screen.name} {name}`)
-		local frame = client.gui:FindFirstChild("Windows"):FindFirstChild(name, true)
-		local tabs = frame and frame:FindFirstChild("Tabs", true)
-		if tabs then
-			for _, tab in tabs:GetChildren() do
-				if tab:IsA("TextButton") then
-					Engine.fire(tab, "Activated", nil, 1)
-					Engine.run(0.8, 1 / 15)
-					look(client, `{screen.name} {name}/{tab.Name}`)
+	local Hud = client.require(CLIENT .. "UI/Hud.luau")
+	local Net = client.require(CLIENT .. "Net.luau")
+	local function cheat(...)
+		local args = table.pack(...)
+		Engine.task.spawn(function()
+			Net.ask("cheat", table.unpack(args, 1, args.n))
+		end)
+		Engine.run(0.3, 1 / 15)
+	end
+
+	local function everything(who)
+		look(client, `{who} hud`)
+		for _, name in { "shop", "rewards", "research", "contracts", "core", "rocket", "galaxy", "stats", "codex", "blueprints", "players", "settings", "help", "tools", "more", "today", "explore", "back" } do
+			Windows.open(name)
+			Engine.run(1.2, 1 / 15)
+			look(client, `{who} {name}`)
+			local frame = client.gui:FindFirstChild("Windows"):FindFirstChild(name, true)
+			local tabs = frame and frame:FindFirstChild("Tabs", true)
+			if tabs then
+				for _, tab in tabs:GetChildren() do
+					if tab:IsA("TextButton") then
+						Engine.fire(tab, "Activated", nil, 1)
+						Engine.run(0.8, 1 / 15)
+						look(client, `{who} {name}/{tab.Name}`)
+					end
 				end
 			end
 		end
+		Windows.close()
+		Engine.run(0.5, 1 / 15)
+		Build.start()
+		Engine.run(1, 1 / 15)
+		look(client, `{who} build mode`)
+		-- the badges at the right and the level switch need room next to each other
+		local switch, chips = client.gui:FindFirstChild("Levels", true), client.gui:FindFirstChild("Hud"):FindFirstChild("Chips", true)
+		local r = Engine.rect(switch)
+		for _, chip in chips:GetChildren() do
+			local c = if chip:IsA("GuiObject") and chips.Visible then Engine.rect(chip) else nil
+			if c and c.x < r.x + r.w and r.x < c.x + c.w and c.y < r.y + r.h and r.y < c.y + c.h then
+				report(`{who} build mode`, "overlap", chip, "with the level switch")
+			end
+		end
+		Build.stop()
+		Engine.run(0.5, 1 / 15)
+	end
+
+	everything(screen.name)
+
+	-- somebody far into the game, on the last planet, with everything going on at once
+	for _ = 1, 4 do
+		cheat("level")
+	end
+	cheat("planet", 5)
+	Engine.run(4, 1 / 15)
+	cheat("research")
+	cheat("demo")
+	for _ = 1, 4 do
+		cheat("credits")
+		cheat("flux")
+		cheat("cores")
+		cheat("voyage")
+	end
+	for _ = 1, 25 do
+		cheat("relic")
+	end
+	for _, name in { "surge", "tasks", "day", "offline", "back" } do
+		cheat(name)
+	end
+	cheat("event", "rush")
+	cheat("product", "server_boost")
+	cheat("product", "boost_60")
+	Engine.run(50, 1 / 6) -- the messages
+	Hud.tip("Drag belts from the arrow of a machine to the next one, or to the Core.")
+	everything(`{screen.name} late`)
+	Hud.tip(nil)
+	-- the window of one machine of each kind
+	local State = client.require(CLIENT .. "State.luau")
+	local kinds = {}
+	for _, entity in State.plots[State.plot].factory.list do
+		if not kinds[entity.t] then
+			kinds[entity.t] = true
+			Windows.open("inspect", entity.id)
+			Engine.run(1.2, 1 / 15)
+			look(client, `{screen.name} {entity.t}`)
+		end
 	end
 	Windows.close()
-	Engine.run(0.5, 1 / 15)
-	Build.start()
-	Engine.run(1, 1 / 15)
-	look(client, `{screen.name} build mode`)
 	server:leave(client.player)
 	Engine.run(1, 1 / 15)
 end

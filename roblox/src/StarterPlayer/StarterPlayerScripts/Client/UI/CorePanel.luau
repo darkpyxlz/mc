@@ -60,7 +60,8 @@ local function build(body: any): (any?) -> ()
 		local row = Kit.card({ Name = id, Size = UDim2.new(1, -4, 0, 58), _corner = 12 })
 		Kit.item(id, { Size = UDim2.fromOffset(52, 52), Position = UDim2.fromOffset(4, 3), Parent = row })
 		Kit.title(Items.name(id), 16, { Size = UDim2.new(1, -400, 0, 22), Position = UDim2.fromOffset(62, 7), TextXAlignment = Enum.TextXAlignment.Left, TextTruncate = Enum.TextTruncate.AtEnd, Parent = row })
-		local info = new("TextLabel", { Font = Kit.BOLD, TextSize = 13, TextColor3 = C.sub, Size = UDim2.new(1, -400, 0, 18), Position = UDim2.fromOffset(62, 31), TextXAlignment = Enum.TextXAlignment.Left, Parent = row })
+		local info = new("TextLabel", { Font = Kit.BOLD, TextScaled = true, TextColor3 = C.sub, Size = UDim2.new(1, -404, 0, 18), Position = UDim2.fromOffset(62, 31), TextXAlignment = Enum.TextXAlignment.Left, Parent = row })
+		new("UITextSizeConstraint", { MaxTextSize = 13, MinTextSize = 8, Parent = info }) -- long numbers get smaller, not under the buttons
 		local buttons = new("Frame", { BackgroundTransparency = 1, AnchorPoint = Vector2.new(1, 0.5), Position = UDim2.new(1, -8, 0.5, 0), Size = UDim2.fromOffset(330, 40), _list = { "x", 5, "right", "center" }, Parent = row })
 		new("TextLabel", { Text = "Keep", Font = Kit.BOLD, TextSize = 13, TextColor3 = C.dim, Size = UDim2.fromOffset(38, 30), LayoutOrder = 0, Parent = buttons })
 		local options = {}
@@ -75,7 +76,7 @@ local function build(body: any): (any?) -> ()
 		return {
 			root = row,
 			update = function(data: any)
-				info.Text = `{Format.short(data.have)} stored   {Format.credits(data.price)} each{if data.good then " today 📈" else ""}{if data.want > 0 then `   ⏳ {Format.short(data.want)} wanted` else ""}`
+				info.Text = `{Format.short(data.have)} stored   {Format.credits(data.price)} each{if data.good then " 📈" else ""}{if data.want > 0 then `   ⏳ {Format.short(data.want)} wanted` else ""}`
 				info.TextColor3 = Kit.color(if data.want > 0 then C.yellow elseif data.good then 0x8CFFB8 else C.sub)
 				for i, n in KEEP do
 					options[i]:set(nil, if data.keep == n then C.blue else C.card2)

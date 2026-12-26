@@ -3,6 +3,7 @@
 
 local Format = require("@game/ReplicatedStorage/Shared/Format")
 local Items = require("@game/ReplicatedStorage/Shared/Items")
+local Rules = require("@game/ReplicatedStorage/Shared/Rules")
 local Net = require("../Net")
 local State = require("../State")
 local Kit = require("./Kit")
@@ -62,7 +63,7 @@ local function makeCard(row: any, active: boolean): Kit.Row
 end
 
 local function build(body: any): (any?) -> ()
-	local locked = Kit.title("The contract board opens at level 5.\nMine and sell to level up!", 24, { Size = UDim2.fromScale(1, 0.8), TextWrapped = true, Parent = body })
+	local locked = Kit.title("", 24, { Size = UDim2.fromScale(1, 0.8), TextWrapped = true, Parent = body })
 	local all = new("Frame", { Name = "All", BackgroundTransparency = 1, Size = UDim2.fromScale(1, 1), Parent = body })
 	local activeTitle = Kit.title("", 19, { Size = UDim2.new(1, 0, 0, 24), TextXAlignment = Enum.TextXAlignment.Left, Parent = all })
 	local active = Kit.scroll({ Name = "Active", Position = UDim2.fromOffset(0, 28), Size = UDim2.new(1, 0, 0, 230), ScrollingDirection = Enum.ScrollingDirection.X, AutomaticCanvasSize = Enum.AutomaticSize.X, _list = { "x", 10, "left", "top" }, _pad = 3, Parent = all })
@@ -94,6 +95,9 @@ local function build(body: any): (any?) -> ()
 		locked.Visible = not me.contractsOpen
 		all.Visible = me.contractsOpen
 		if not me.contractsOpen then
+			locked.Text = if me.level < Rules.CONTRACT_LEVEL
+				then `The contract board opens at level {Rules.CONTRACT_LEVEL}.\nMine and sell to level up!`
+				else "Sell something first.\nThen the traders know what you can make."
 			return
 		end
 		activeTitle.Text = `Your contracts  {#me.contracts} / {me.contractSlots}`
@@ -107,7 +111,7 @@ end
 function ContractsPanel.start()
 	Windows.register({
 		name = "contracts", title = "Contracts", icon = "📜", color = C.orange, width = 940, height = 596,
-		keys = { "contracts", "offers", "contractsOpen", "contractSlots" }, build = build,
+		keys = { "contracts", "offers", "contractsOpen", "contractSlots", "level" }, build = build,
 	})
 end
 
